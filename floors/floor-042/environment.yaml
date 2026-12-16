@@ -53,6 +53,9 @@ emberglass_basin_hydrology:
 
 sensory_details:
   olfactory_scents:
+    - source: "西坡映光金稻梯田"
+      intensity: 0.68
+      note: "暖陽曬透金黃稻穗的甘甜穀香與淺水田泥的微濕青草氣息"
     - source: "主城舊窯退火爐"
       intensity: 0.72
       note: "乾燥松木炭燃燒的焦木香與烤熱石英砂的微澀乾氣"

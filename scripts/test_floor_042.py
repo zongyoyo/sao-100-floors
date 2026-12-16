@@ -45,7 +45,7 @@ class Floor042IntegrityTests(unittest.TestCase):
         self.assertEqual(errors, [], f"Floor 042 NPC YAML errors: {errors}")
 
     def test_demo_files_and_sky_preset(self) -> None:
-        for name in ("index.html", "main.js", "world-geometry.js", "entities.js", "combat.js", "fishing.js", "farming.js", "textures.js", "audio.js", "sky-preset.json"):
+        for name in ("index.html", "main.js", "world-geometry.js", "paddies-and-foliage.js", "entities.js", "combat.js", "fishing.js", "farming.js", "textures.js", "audio.js", "sky-preset.json"):
             self.assertTrue((DEMO_DIR / name).is_file(), f"Missing Floor 042 demo file: {name}")
 
         preset = json.loads((DEMO_DIR / "sky-preset.json").read_text(encoding="utf-8"))

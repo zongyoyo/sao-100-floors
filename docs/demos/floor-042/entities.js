@@ -228,28 +228,33 @@ export function createNpcActors(scene) {
     const accMat = new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.34, metalness: 0.5 });
     const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor, roughness: 0.75 });
 
-    // Articulated humanoid legs & boots
+    // Articulated humanoid tapered legs & leather boots
     for (const lx of [-0.12, 0.12]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.82, 0.15), bootMat);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.82, 8), bootMat);
       leg.position.set(lx, 0.41, 0);
       leg.castShadow = true;
       group.add(leg);
     }
 
-    // Sculpted upper torso + apron/cloak + shoulder pads
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.28), cfg.id === 'ducknight' ? linenMat : coatMat);
+    // Sculpted upper torso + tapered waist + layered shoulder mantle
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.62, 10), cfg.id === 'ducknight' ? linenMat : coatMat);
+    torso.scale.set(1.12, 1.0, 0.72);
     torso.position.y = 1.12;
     torso.castShadow = true;
     group.add(torso);
 
-    const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.82, 0.08), coatMat);
-    cloak.position.set(0, 0.96, -0.17);
-    cloak.rotation.x = 0.08;
+    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.22, 10), coatMat);
+    mantle.position.y = 1.36;
+    group.add(mantle);
+
+    const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.88, 8, 1, true, Math.PI * 0.65, Math.PI * 0.7), coatMat);
+    cloak.position.set(0, 0.96, -0.04);
     cloak.castShadow = true;
     group.add(cloak);
 
-    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.12, 0.31), accMat);
-    sash.position.y = 0.88;
+    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.04, 6, 14), accMat);
+    sash.rotation.x = Math.PI / 2;
+    sash.position.y = 0.86;
     group.add(sash);
 
     const lArm = makeLimb(0.13, 0.56, 0.13, coatMat, true);
@@ -402,13 +407,26 @@ export function createHelioklausBoss(scene, arenaCenter) {
     torso.add(pipe);
   }
 
-  // Interlocking Spinning Brass Clockwork Gears on Back & Shoulders
+  // Interlocking Spoked Brass Clockwork Gears on Back & Shoulders + Glowing Furnace Chest Ribs
   const gears = [];
-  for (const [gx, gy, gz, rad] of [[0, 1.35, -1.45, 0.85], [-0.95, 1.8, -1.25, 0.55], [0.95, 1.8, -1.25, 0.55]]) {
-    const gear = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.11, 6, 12), brassMat);
-    gear.position.set(gx, gy, gz);
-    torso.add(gear);
-    gears.push(gear);
+  for (const [gx, gy, gz, rad] of [[0, 1.35, -1.45, 0.88], [-0.95, 1.85, -1.25, 0.56], [0.95, 1.85, -1.25, 0.56]]) {
+    const gg = new THREE.Group();
+    gg.position.set(gx, gy, gz);
+    gg.add(new THREE.Mesh(new THREE.TorusGeometry(rad, 0.11, 6, 14), brassMat));
+    for (let s = 0; s < 4; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.95, 0.09, 0.09), brassMat);
+      spoke.rotation.z = (s / 4) * Math.PI;
+      gg.add(spoke);
+    }
+    torso.add(gg);
+    gears.push(gg);
+  }
+  for (let r = 0; r < 3; r++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.32 - r * 0.06, 0.07, 6, 16, Math.PI * 0.65), brassMat);
+    rib.rotation.x = Math.PI / 2;
+    rib.rotation.z = -Math.PI * 0.82;
+    rib.position.y = 0.65 + r * 0.45;
+    torso.add(rib);
   }
 
   // Left Arm + 3.2m Polished Brass Mirror Shield (shed in Phase 3)
