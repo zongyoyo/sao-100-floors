@@ -91,9 +91,9 @@ export class EmberglassFishing {
 
     this.castOrigin.set(playerPos.x, playerPos.y + 1.45, playerPos.z + 0.6);
     this.bobberPos.set(
-      4.0 + (Math.random() - 0.5) * 6.0,
-      -0.86,
-      43.5 + Math.random() * 5.0
+      playerPos.x + (Math.random() - 0.5) * 6.5,
+      -0.96,
+      playerPos.z + 7.5 + Math.random() * 5.0
     );
     this.group.position.copy(this.bobberPos);
     this.group.visible = true;

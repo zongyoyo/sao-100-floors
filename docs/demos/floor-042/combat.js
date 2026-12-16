@@ -95,7 +95,8 @@ export class BossCombatEngine {
     for (const sm of this.boss.slagMeteors) { sm.rock.visible = false; sm.warn.visible = false; sm.active = false; }
 
     // Move Sana into Boss Arena for Switch! support
-    this.sana.group.position.set(playerPos.x - 4.5, 0, Math.min(-86, playerPos.z - 2));
+    const entryZ = WORLD_CONFIG.arenaCenter.z + 28;
+    this.sana.group.position.set(playerPos.x - 4.5, 0, Math.min(entryZ, playerPos.z - 2));
     this.audio.playZone('boss');
     this.onPhaseBanner('PHASE I — 窯心鑄衛・赫利奧克勞斯', '精準彈反 [Q] 鐵鉗橫掃，或喊 Switch! [R] 交由紗奈拉走仇恨');
   }
@@ -121,7 +122,7 @@ export class BossCombatEngine {
   resetFight(playerPos) {
     this.active = false;
     this.defeated = false;
-    playerPos.set(0, 0, -86);
+    playerPos.set(0, 0, WORLD_CONFIG.arenaCenter.z + 28);
     this.enterArena(playerPos);
   }
 
@@ -386,7 +387,7 @@ export class BossCombatEngine {
       this.sana.group.lookAt(bossPos.x, 0, bossPos.z);
       if (Math.random() < dt * 1.8) this.damageBoss(28, false);
     } else {
-      const escortPos = new THREE.Vector3(playerPos.x - 4.2, 0, Math.min(-86, playerPos.z + 2.5));
+      const escortPos = new THREE.Vector3(playerPos.x - 4.2, 0, Math.min(WORLD_CONFIG.arenaCenter.z + 28, playerPos.z + 2.5));
       this.sana.group.position.lerp(escortPos, dt * 2.2);
       this.sana.group.lookAt(bossPos.x, 0, bossPos.z);
     }

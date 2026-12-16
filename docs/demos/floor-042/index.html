@@ -154,7 +154,12 @@
 
     #hud-bottom {
       bottom: 12px; left: 14px; padding: 6px 12px; font-size: 11px; color: var(--muted);
-      max-width: calc(100vw - 28px);
+      max-width: calc(100vw - 168px);
+    }
+    #sao-radar {
+      position: fixed; right: 14px; bottom: 14px; z-index: 22;
+      width: 128px; height: 128px; border-radius: 50%;
+      pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
     }
 
     /* Canon SAO Victory Overlay */
@@ -257,8 +262,9 @@
   </div>
 
   <div id="hud-bottom" class="sao-panel">
-    WASD 移動 · 拖曳鏡頭 · F 互動（調鏡／種田／煮鍋／餵鴨／釣魚／淬火／敲鐘）· T 換種子 · V 視角 · 戰鬥：左鍵斬擊 / E 劍技 / Q 彈反 / Shift 翻滾 / R Switch! · <a href="../../" style="color:#f5b349;text-decoration:none">返回百層觀測站</a>
+    WASD 移動 · Shift 疾跑 · 拖曳鏡頭 · F 互動（調鏡／種田／採砂／煮鍋／餵鴨／釣魚／淬火／敲鐘）· T 換種子 · 戰鬥：左鍵斬擊 / E 劍技 / Q 彈反 / R Switch! · <a href="../../" style="color:#f5b349;text-decoration:none">返回百層觀測站</a>
   </div>
+  <canvas id="sao-radar" width="128" height="128" aria-label="SAO 雷達小地圖"></canvas>
 
   <div id="victory-overlay">
     <div class="victory-congrats">CONGRATULATIONS</div>

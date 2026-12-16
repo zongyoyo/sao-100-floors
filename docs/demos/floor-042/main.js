@@ -15,6 +15,7 @@ import { WORLD_CONFIG, buildSolglassWorld, getGroundHeight, resolveHorizontalCol
 import { createPlayerRig, createNpcActors, createHelioklausBoss } from './entities.js';
 import { EmberglassFishing } from './fishing.js';
 import { SunwarmHomestead, CROP_DEFS, COOK_RECIPES, canCookRecipe, consumeRecipeIngredients } from './farming.js';
+import { SilicaRavineSystem } from './field-combat.js';
 import { BossCombatEngine } from './combat.js';
 
 const SAVE_KEY = 'sao_f042_solglass_v1';
@@ -33,6 +34,8 @@ function loadState() {
     homesteadHarvested: false,
     feastCooked: false,
     ducksFed: 0,
+    quartzSand: 0,
+    beetlesDefeated: 0,
     col: 1200,
     prefs: { quality: 'auto', show: true, skip: false, quiet: false, radar: true, muted: false, effects: 65, ambient: 45 },
   };
@@ -53,12 +56,14 @@ function saveState(state) {
 }
 
 const WAYPOINTS = [
-  { id: 'plaza', label: '01 轉移門廣場', pos: [0, 0, 14], yaw: Math.PI },
-  { id: 'terraces', label: '02 定日鏡梯田', pos: [-22, 0, 6], yaw: -Math.PI * 0.4 },
-  { id: 'homestead', label: '03 日暖田莊 Ducknight', pos: [-13.5, 0.1, 19.5], yaw: 0 },
-  { id: 'basin', label: '04 餘溫鏡湖釣魚', pos: [4, 0.18, 34.5], yaw: 0 },
-  { id: 'cantilever', label: '05 東緣垂鏡棧橋', pos: [45, 1.0, 0], yaw: Math.PI / 2 },
-  { id: 'rotunda', label: '06 聚光圓窯 Boss', pos: [0, 0, -84], yaw: Math.PI, requiresGate: true },
+  { id: 'plaza', label: '01 轉移門廣場', pos: [0, 0, 16], yaw: Math.PI },
+  { id: 'terraces', label: '02 映光金稻梯田', pos: [-39, 0, 12], yaw: -Math.PI * 0.45 },
+  { id: 'ravine', label: '03 白砂蝕谷（野外戰）', pos: [-62, 0, -56], yaw: -Math.PI * 0.72 },
+  { id: 'homestead', label: '04 日暖田莊 Ducknight', pos: [-26, 0.1, 41], yaw: 0 },
+  { id: 'basin', label: '05 餘溫鏡湖釣魚', pos: [8, 0.2, 61.5], yaw: 0 },
+  { id: 'island', label: '06 湖心映月亭', pos: [8, 0.45, 92], yaw: 0 },
+  { id: 'cantilever', label: '07 東緣垂鏡棧橋', pos: [112, 1.4, 0], yaw: Math.PI / 2 },
+  { id: 'rotunda', label: '08 聚光圓窯 Boss', pos: [0, 0, -114], yaw: Math.PI, requiresGate: true },
 ];
 
 export async function startFloor042() {
@@ -85,7 +90,7 @@ export async function startFloor042() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xd8b88c, 0.0022);
 
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 700);
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 950);
 
   // Shared 4x MSAA Contact AO + Bloom Pipeline (strictly calls pipeline.render(scene)!)
   const pipeline = createAincradCinemaPipeline(renderer, camera);
@@ -97,15 +102,15 @@ export async function startFloor042() {
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(2048, 2048);
   dirLight.shadow.camera.near = 5;
-  dirLight.shadow.camera.far = 220;
-  const sc = 85;
+  dirLight.shadow.camera.far = 260;
+  const sc = 105;
   dirLight.shadow.camera.left = -sc;
   dirLight.shadow.camera.right = sc;
   dirLight.shadow.camera.top = sc;
   dirLight.shadow.camera.bottom = -sc;
   dirLight.shadow.bias = -0.0005;
   dirLight.shadow.normalBias = 0.03;
-  scene.add(dirLight);
+  scene.add(dirLight, dirLight.target);
 
   const hemiLight = new THREE.HemisphereLight(0xffe7c2, 0x4b3b2c, 0.95);
   scene.add(hemiLight);
@@ -141,7 +146,7 @@ export async function startFloor042() {
   }
 
   const player = createPlayerRig();
-  const playerPos = new THREE.Vector3(0, 0, 14);
+  const playerPos = new THREE.Vector3(0, 0, 16);
   let playerYaw = Math.PI;
   player.root.position.copy(playerPos);
   scene.add(player.root);
@@ -205,6 +210,33 @@ export async function startFloor042() {
       syncHudSummary();
     },
   });
+
+  // Northwest Silica Ravine Field Combat (Mirrorback Beetles + White Quartz Mining!)
+  const fieldRavine = new SilicaRavineSystem(scene, mats, getGroundHeight, audio, {
+    onToast: (m, sec) => showToast(m, sec || 3.0),
+    onCollectQuartz: () => {
+      state.quartzSand = (state.quartzSand || 0) + 1;
+      state.col += 120;
+      saveState(state);
+      syncHudSummary();
+      showToast(`⛏️ 採集高純度「白石英砂」×1（+120 Col，累計 ${state.quartzSand} 袋）！`);
+    },
+    onKillBeetle: () => {
+      state.beetlesDefeated = (state.beetlesDefeated || 0) + 1;
+      state.quartzSand = (state.quartzSand || 0) + 1;
+      state.col += 220;
+      saveState(state);
+      syncHudSummary();
+      showPhaseBanner('⚔️ 討伐鏡背甲蟲（Lv. 58）！', `獲得 高純白石英砂 ×1 ＋ 220 Col（累計討伐 ${state.beetlesDefeated} 隻）`, 3.6);
+    },
+    onPlayerHit: (dmg) => {
+      combat.playerHp = Math.max(50, combat.playerHp - dmg);
+      combat.screenShake = 0.22;
+      audio.playHit(true);
+      showToast(`💥 遭鏡背甲蟲衝撞（HP -${dmg}）！往巨岩陰影拉打！`, 2.0);
+    },
+  });
+  let fieldSwingTimer = 0;
 
   // Boss Combat Engine
   const combat = new BossCombatEngine(bossRig, sanaNpc, world, audio, {
@@ -505,6 +537,11 @@ export async function startFloor042() {
     } else if (code === 'KeyF' || code === 'KeyE') {
       if (combat.active && code === 'KeyE') {
         combat.triggerSwordSkill();
+      } else if (code === 'KeyE' && !combat.active && fieldSwingTimer <= 0) {
+        fieldSwingTimer = 0.42;
+        audio.playSlash(true);
+        const mult = 1 + (state.activeBuff?.dmgBonus || 0) + (state.kilnTempered ? 0.15 : 0);
+        fieldRavine.handlePlayerSwing(playerPos, playerYaw, 210 * mult);
       } else {
         handleContextInteract();
       }
@@ -528,6 +565,8 @@ export async function startFloor042() {
     else if (code === 'Digit4') teleportTo(3);
     else if (code === 'Digit5') teleportTo(4);
     else if (code === 'Digit6') teleportTo(5);
+    else if (code === 'Digit7') teleportTo(6);
+    else if (code === 'Digit8') teleportTo(7);
   });
 
   window.addEventListener('keyup', (e) => {
@@ -546,6 +585,11 @@ export async function startFloor042() {
     }
     if (e.button === 0 && combat.active) {
       combat.triggerLightAttack();
+    } else if (e.button === 0 && !combat.active && playerPos.x < -42 && playerPos.z < -42 && fieldSwingTimer <= 0) {
+      fieldSwingTimer = 0.28;
+      audio.playSlash(false);
+      const mult = 1 + (state.activeBuff?.dmgBonus || 0) + (state.kilnTempered ? 0.15 : 0);
+      fieldRavine.handlePlayerSwing(playerPos, playerYaw, 115 * mult);
     } else if (e.button === 2 && combat.active) {
       combat.triggerDodge(getMoveInputVector());
     }
@@ -729,7 +773,16 @@ export async function startFloor042() {
       return { type: 'cantilever_bell', label: scenicMode === 'overlook' ? '[F] 退出高空鋼構遠景' : '[F] 🔔 敲響東緣雲海風鐘＋仰望第 43 層鋼鐵巨構' };
     }
 
-    if (playerPos.distanceTo(WORLD_CONFIG.pierPos) < 4.5) {
+    const nearVein = fieldRavine.getNearestVein(playerPos);
+    if (nearVein) {
+      return {
+        type: 'quartz_vein',
+        obj: nearVein,
+        label: nearVein.cooldown > 0 ? `白石英礦脈再生中 (${nearVein.cooldown.toFixed(0)}s)` : '[F] ⛏️ 採集高純度「白石英砂」礦脈',
+      };
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.pierPos) < 4.8 || playerPos.distanceTo(WORLD_CONFIG.moonPierPos) < 4.8) {
       return { type: 'fishing', label: '[F] 🎣 在餘溫鏡湖拋竿釣魚（25.5°C 溫礦湖）' };
     }
 
@@ -787,6 +840,8 @@ export async function startFloor042() {
       if (scenicMode === 'overlook') {
         showToast('🔔 雲海風鐘迴盪高空！切換鋼鐵之城巨構仰望視角（按 WASD 或 Esc 返回）');
       }
+    } else if (t.type === 'quartz_vein') {
+      fieldRavine.mineVein(t.obj);
     } else if (t.type === 'fishing') {
       fishing.startCast(playerPos, state.rareFishCaught);
     } else if (t.type === 'arena_mirror') {
@@ -826,7 +881,7 @@ export async function startFloor042() {
     document.getElementById('status-mirrors').textContent = `定日鏡：${aligned}/3${world.isGateOpen() ? ' (已開門)' : ''}`;
     const fishTotal = Object.values(state.fishLog).reduce((a, b) => a + b, 0);
     const cropTotal = Object.values(state.crops).reduce((a, b) => a + b, 0);
-    document.getElementById('status-fish').textContent = `農產 ${cropTotal} · 漁獲 ${fishTotal} · ${state.col} Col`;
+    document.getElementById('status-fish').textContent = `農產 ${cropTotal} · 漁獲 ${fishTotal} · 石英砂 ${state.quartzSand || 0} · ${state.col} Col`;
     const buffParts = [];
     if (state.activeBuff) buffParts.push(`🍲 ${state.activeBuff.label}`);
     if (state.kilnTempered) buffParts.push('🔥 琥珀淬火+15%');
@@ -852,6 +907,111 @@ export async function startFloor042() {
   const fishTensFill = document.getElementById('fish-tens-fill');
   const fishLabelEl = document.getElementById('fish-label');
   const zoneLabelEl = document.getElementById('status-zone');
+  const radarCanvas = document.getElementById('sao-radar');
+  const radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
+
+  function drawSaoRadar() {
+    if (!radarCtx) return;
+    const w = radarCanvas.width;
+    const h = radarCanvas.height;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const scale = 0.36; // 140m radius mapped cleanly onto 128px radar
+    radarCtx.clearRect(0, 0, w, h);
+
+    // Translucent dark optical disc + range rings
+    radarCtx.save();
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+    radarCtx.fillStyle = 'rgba(12, 18, 26, 0.78)';
+    radarCtx.fill();
+    radarCtx.clip();
+
+    const toMap = (wx, wz) => [cx + (wx - playerPos.x) * scale, cy + (wz - playerPos.z) * scale];
+
+    // District silhouettes
+    const drawDisc = (wx, wz, r, fill) => {
+      const [mx, my] = toMap(wx, wz);
+      radarCtx.beginPath();
+      radarCtx.arc(mx, my, r * scale, 0, Math.PI * 2);
+      radarCtx.fillStyle = fill;
+      radarCtx.fill();
+    };
+    drawDisc(0, 0, 38, 'rgba(217, 164, 75, 0.22)'); // Plaza
+    drawDisc(-74, 0, 42, 'rgba(234, 179, 8, 0.24)'); // Golden Paddies
+    drawDisc(-88, -82, 34, 'rgba(248, 113, 113, 0.16)'); // Silica Ravine
+    drawDisc(-30, 48, 16, 'rgba(74, 222, 128, 0.25)'); // Ducknight Homestead
+    drawDisc(8, 96, 38, 'rgba(56, 189, 248, 0.26)'); // Great Emberglass Basin
+    drawDisc(8, 96, 10.5, 'rgba(245, 179, 73, 0.38)'); // Moon Island
+    drawDisc(0, -142, 35, 'rgba(239, 68, 68, 0.22)'); // Boss Rotunda
+
+    // East Skybridge bar
+    const [bx0, by0] = toMap(36, 0);
+    const [bx1, by1] = toMap(126, 0);
+    radarCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    radarCtx.lineWidth = 4;
+    radarCtx.beginPath();
+    radarCtx.moveTo(bx0, by0);
+    radarCtx.lineTo(bx1, by1);
+    radarCtx.stroke();
+
+    // Heliostats (orange -> emerald when aligned)
+    for (const m of world.heliostats) {
+      const [mx, my] = toMap(m.worldPos.x, m.worldPos.z);
+      radarCtx.fillStyle = m.aligned ? '#34e0a1' : '#f59e0b';
+      radarCtx.fillRect(mx - 3, my - 3, 6, 6);
+    }
+
+    // Silica Ravine Mirrorback Beetles (red / ice-blue when brittle)
+    for (const b of fieldRavine.beetles) {
+      if (!b.alive) continue;
+      const [mx, my] = toMap(b.pos.x, b.pos.z);
+      radarCtx.beginPath();
+      radarCtx.arc(mx, my, 3.2, 0, Math.PI * 2);
+      radarCtx.fillStyle = b.brittleTimer > 0 ? '#38bdf8' : '#ef4444';
+      radarCtx.fill();
+    }
+
+    // NPCs (cyan dots)
+    for (const npc of npcs) {
+      const [mx, my] = toMap(npc.group.position.x, npc.group.position.z);
+      radarCtx.beginPath();
+      radarCtx.arc(mx, my, 2.5, 0, Math.PI * 2);
+      radarCtx.fillStyle = npc.id === 'ducknight' ? '#4ade80' : '#7dd3fc';
+      radarCtx.fill();
+    }
+
+    // Range rings
+    radarCtx.strokeStyle = 'rgba(245, 179, 73, 0.22)';
+    radarCtx.lineWidth = 1;
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, 24, 0, Math.PI * 2);
+    radarCtx.arc(cx, cy, 46, 0, Math.PI * 2);
+    radarCtx.stroke();
+
+    // Player arrow at center
+    radarCtx.translate(cx, cy);
+    radarCtx.rotate(-camYaw);
+    radarCtx.fillStyle = '#34e0a1';
+    radarCtx.beginPath();
+    radarCtx.moveTo(0, -6);
+    radarCtx.lineTo(4.5, 5);
+    radarCtx.lineTo(-4.5, 5);
+    radarCtx.closePath();
+    radarCtx.fill();
+    radarCtx.restore();
+
+    // Rim & N compass tick
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+    radarCtx.strokeStyle = 'rgba(245, 179, 73, 0.58)';
+    radarCtx.lineWidth = 1.6;
+    radarCtx.stroke();
+    radarCtx.fillStyle = '#fde68a';
+    radarCtx.font = 'bold 9px monospace';
+    radarCtx.textAlign = 'center';
+    radarCtx.fillText('N', cx, 11);
+  }
 
   // Resize handler
   window.addEventListener('resize', () => {
@@ -870,19 +1030,21 @@ export async function startFloor042() {
     lastNow = now;
     const t = now * 0.001;
 
-    // 1. Update Shared Sky + Lighting
+    // 1. Update Shared Sky + Dynamic Player-Following Shadows across the 320m Open World!
     if (sky) {
       sky.update(clock.tick(dt), dt);
       sky.applyLighting({ sun: dirLight, hemi: hemiLight, fog: scene.fog });
     }
+    dirLight.target.position.set(playerPos.x, playerPos.y, playerPos.z);
+    dirLight.position.set(playerPos.x - 52, playerPos.y + 62, playerPos.z + 32);
 
-    // 2. Player Movement & Sliding Collision
+    // 2. Player Movement & Sliding Collision (faster open-world sprint: 15 m/s!)
     let moveSpeed = 0;
     const sprinting = Boolean(keys.ShiftLeft || keys.ShiftRight) && !combat.active;
     if (!dialogOpen && !menuDialog.open && !fishing.isActive() && combat.dodgeTimer <= 0) {
       const inputVec = getMoveInputVector();
       if (inputVec.lengthSq() > 0.001) {
-        const baseSpd = sprinting ? 11.2 : (combat.active ? 7.8 : 7.0);
+        const baseSpd = sprinting ? 15.0 : (combat.active ? 8.2 : 8.2);
         const speedMult = combat.postDelay > 0 ? 0.35 : 1.0;
         moveSpeed = baseSpd * speedMult;
         playerPos.addScaledVector(inputVec, moveSpeed * dt);
@@ -898,29 +1060,38 @@ export async function startFloor042() {
     player.root.rotation.y = playerYaw;
     player.root.visible = !firstPerson;
 
-    // Trigger Boss Fight seamlessly when crossing into the Kiln-Heart Rotunda!
-    if (playerPos.z < -81 && !combat.active && !combat.defeated) {
+    // Trigger Boss Fight seamlessly when crossing into the Ø70m Kiln-Heart Rotunda!
+    if (playerPos.z < -109 && Math.abs(playerPos.x) < 40 && !combat.active && !combat.defeated) {
       combat.enterArena(playerPos);
     }
 
     // Zone music & HUD label update
     let zoneName = '索爾格拉斯・琥珀穹頂主城（安全區）';
     let targetMusic = 'town';
-    if (playerPos.z < -78) {
+    if (playerPos.z < -106 && Math.abs(playerPos.x) < 42) {
       zoneName = '聚光圓窯廳（守層 Boss 區）';
       targetMusic = combat.active ? 'boss' : 'field';
-    } else if (playerPos.x < -7 && playerPos.z > 17 && playerPos.z < 34) {
+    } else if (playerPos.x < -44 && playerPos.z < -42) {
+      zoneName = '西北・白砂蝕谷（野外鏡背甲蟲區 · 左鍵/E 攻擊）';
+      targetMusic = 'field';
+    } else if (playerPos.x < -14 && playerPos.x > -46 && playerPos.z > 34 && playerPos.z < 64) {
       zoneName = '西南・Ducknight 的日暖田莊';
       targetMusic = 'town';
-    } else if (playerPos.x < -19) {
-      zoneName = '西坡・定日鏡梯田';
+    } else if (playerPos.x < -34) {
+      zoneName = '西坡・八階映光金稻梯田';
       targetMusic = 'field';
-    } else if (playerPos.z > 23) {
-      zoneName = '城南・餘溫鏡湖釣魚棧道';
+    } else if (Math.hypot(playerPos.x - WORLD_CONFIG.basinCenter.x, playerPos.z - WORLD_CONFIG.basinCenter.z) < WORLD_CONFIG.islandRadius + 2) {
+      zoneName = '城南・餘溫鏡湖・湖心映月亭';
       targetMusic = 'town';
-    } else if (playerPos.x > 31) {
-      zoneName = '東緣・垂鏡棧橋（35% 鋼構外緣）';
+    } else if (playerPos.z > 50) {
+      zoneName = '城南・餘溫鏡湖與跨湖拱橋';
+      targetMusic = 'town';
+    } else if (playerPos.x > 66) {
+      zoneName = '東緣・92m 垂鏡鋼骨棧橋（35% 鋼構外緣）';
       targetMusic = 'field';
+    } else if (playerPos.x > 36) {
+      zoneName = '城東・索爾格拉斯工匠商業大道';
+      targetMusic = 'town';
     }
     zoneLabelEl.textContent = zoneName;
     if (targetMusic !== lastZoneMusic) {
@@ -935,6 +1106,9 @@ export async function startFloor042() {
       rareFishCaught: state.rareFishCaught,
     });
     homestead.update(dt, t, world.isGateOpen());
+    if (fieldSwingTimer > 0) fieldSwingTimer = Math.max(0, fieldSwingTimer - dt);
+    fieldRavine.update(dt, t, playerPos, combat.dodgeTimer > 0);
+    drawSaoRadar();
     if (scenicMode === 'bench') {
       combat.playerHp = Math.min(combat.playerMaxHp, combat.playerHp + dt * 65);
       combat.playerSp = Math.min(combat.playerMaxSp, combat.playerSp + dt * 25);
@@ -944,11 +1118,11 @@ export async function startFloor042() {
     player.updateAnimation(dt, {
       speed: moveSpeed,
       sprinting,
-      attackTimer: combat.attackTimer,
-      attackKind: combat.attackKind,
+      attackTimer: Math.max(combat.attackTimer, fieldSwingTimer),
+      attackKind: combat.active ? combat.attackKind : (fieldSwingTimer > 0.28 ? 'skill' : 'light'),
       parryTimer: combat.parryTimer,
       dodgeTimer: combat.dodgeTimer,
-      inCombat: combat.active,
+      inCombat: combat.active || (playerPos.x < -44 && playerPos.z < -42),
     });
 
     // Fishing HUD update
@@ -1007,13 +1181,13 @@ export async function startFloor042() {
     // 4. Camera Placement with Scenic Overlook / Bench Modes & Spring-Arm Anti-Clipping
     camTarget.set(playerPos.x, playerPos.y + 1.55, playerPos.z);
     if (scenicMode === 'overlook') {
-      desiredCamPos.set(42, 6.2, 11.5);
+      desiredCamPos.set(104, 8.5, 16.0);
       camera.position.lerp(desiredCamPos, Math.min(1, dt * 3.5));
-      camera.lookAt(64, 24, -6);
+      camera.lookAt(136, 28, -8);
     } else if (scenicMode === 'bench') {
-      desiredCamPos.set(-6.5, 2.8, 25.5);
+      desiredCamPos.set(-11.5, 3.2, 50.5);
       camera.position.lerp(desiredCamPos, Math.min(1, dt * 3.5));
-      camera.lookAt(4.0, 0.2, 48.0);
+      camera.lookAt(8.0, 0.8, 96.0);
     } else if (firstPerson) {
       camera.position.copy(camTarget);
       camera.lookAt(

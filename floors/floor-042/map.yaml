@@ -1,5 +1,5 @@
-# 第 042 層 機讀空間拓撲與座標表（Machine-Readable Spatial Topology v1.0）
-# 座標與 docs/demos/floor-042/ 實機 3D 世界對齊（右側 +X 東、+Y 上、-Z 北）
+# 第 042 層 機讀空間拓撲與座標表（Machine-Readable Spatial Topology v2.0 — 280m x 340m Open World）
+# 座標與 docs/demos/floor-042/ 實機 3D 世界 1:1 對齊（右側 +X 東、+Y 上、-Z 北）
 floor: 42
 zone_id: "floor-042-solglass-kiln-city"
 diameter_km: 5.90
@@ -8,7 +8,7 @@ coordinate_system: "right_handed_y_up"
 
 spawn_point:
   name: "索爾格拉斯・轉移門日晷廣場"
-  position: [0.0, 0.0, 14.0]
+  position: [0.0, 0.0, 16.0]
   look_at: [0.0, 3.0, -8.0]
 
 zones:
@@ -17,74 +17,83 @@ zones:
     name_en: "Solglass Amber-Dome Plaza (Safe Zone)"
     type: "safe_zone"
     center: [0.0, 0.0, 0.0]
-    radius_m: 34.0
+    radius_m: 38.0
     landmarks:
       - "轉移門巨型石拱"
-      - "中央黃銅日晷分度盤"
+      - "中央 3D 黃銅日晷分度盤"
       - "35% 鋼骨琥珀彩玻璃市場穹頂"
-      - "舊窯吹玻工坊與退火爐"
-      - "雲帆商隊濾片驗光亭"
+      - "舊窯吹玻工坊與大馬士革淬火爐"
+      - "雲帆商隊四色濾片驗光亭"
+      - "城東工匠商業大道"
 
-  - id: "heliostat-terraces"
-    name_zh: "西坡・定日鏡梯田"
-    name_en: "West Slope Heliostat Terraces"
+  - id: "heliostat-golden-terraces"
+    name_zh: "西坡・八階映光金稻梯田與定日鏡台"
+    name_en: "West Slope 8-Tier Golden Mirror-Paddy & Heliostat Terraces"
     type: "field_puzzle"
-    center: [-38.0, 3.5, -10.0]
-    radius_m: 30.0
+    center: [-74.0, 4.5, 2.0]
+    radius_m: 44.0
+    tea_pavilion_position: [-78.0, 6.2, 12.0]
     interactive_mirrors:
       - id: "heliostat-01"
-        name: "一號主定日鏡（南階）"
-        position: [-30.0, 2.2, 8.0]
-        target_yaw_deg: 28.0
+        name: "一號主定日鏡（南稻階）"
+        position: [-46.0, 1.5, 16.0]
       - id: "heliostat-02"
-        name: "二號主定日鏡（中階）"
-        position: [-42.0, 4.4, -12.0]
-        target_yaw_deg: 46.0
+        name: "二號主定日鏡（中稻階）"
+        position: [-74.0, 4.1, -8.0]
       - id: "heliostat-03"
-        name: "三號主定日鏡（裂紋主鏡・北階）"
-        position: [-32.0, 6.2, -32.0]
-        target_yaw_deg: 62.0
+        name: "三號主定日鏡（裂紋主鏡・北高階）"
+        position: [-54.0, 2.1, -32.0]
+
+  - id: "silica-ravine-wilds"
+    name_zh: "西北・白砂蝕谷（野外鏡背甲蟲與白石英礦脈區）"
+    name_en: "Northwest Silica Ravine (Mirrorback Beetle Field & Quartz Veins)"
+    type: "field_combat"
+    center: [-88.0, 4.5, -82.0]
+    radius_m: 38.0
+    shadow_rock_arches: 3
+    quartz_ore_veins: 4
 
   - id: "sunwarm-homestead"
-    name_zh: "西南・Ducknight 的日暖田莊（玻璃溫室與露營鍋）"
-    name_en: "Ducknight's Sunwarm Homestead & Greenhouse"
+    name_zh: "西南・Ducknight 的日暖田莊（維多利亞玻璃溫室與露營鍋）"
+    name_en: "Ducknight's Sunwarm Homestead & Conservatory"
     type: "life_skill_farm"
-    center: [-16.0, 0.2, 24.0]
-    radius_m: 16.0
+    center: [-30.1, 0.12, 48.2]
+    radius_m: 18.0
     plots: 6
-    cooking_pot_position: [-10.0, 0.1, 25.5]
+    cooking_pot_position: [-22.5, 0.1, 49.5]
 
-  - id: "emberglass-basin"
-    name_zh: "城南・餘溫鏡湖與釣魚棧道"
-    name_en: "Emberglass Basin & Fishing Pier"
+  - id: "great-emberglass-basin"
+    name_zh: "城南・大尺度餘溫鏡湖、跨湖木拱橋與湖心映月亭"
+    name_en: "Great Emberglass Basin, Arched Bridge & Moon-Reflection Island"
     type: "life_skill_basin"
-    center: [4.0, -1.2, 48.0]
-    radius_m: 28.0
-    water_level_y: -0.9
-    fishing_pier_position: [4.0, 0.15, 34.5]
+    center: [8.0, -1.0, 96.0]
+    radius_m: 38.0
+    water_level_y: -1.0
+    fishing_pier_position: [8.0, 0.2, 62.5]
+    moon_island_position: [8.0, 0.45, 96.0]
 
   - id: "outer-edge-cantilever"
-    name_zh: "東緣・垂鏡棧橋（35% 鋼構外緣觀景台）"
-    name_en: "Outer-Edge Steel Cantilever Bridge"
+    name_zh: "東緣・92m 垂鏡鋼骨棧橋與高空風鐘（35% 鋼構外緣）"
+    name_en: "East 92m Outer-Edge Steel Cantilever Skybridge"
     type: "landmark"
-    center: [46.0, 1.0, 0.0]
-    radius_m: 18.0
-    friction: 0.70
+    center: [97.0, 1.4, 0.0]
+    radius_m: 32.0
+    bell_overlook_position: [122.0, 1.4, 0.0]
 
   - id: "solar-shaft-labyrinth"
     name_zh: "北方・聚光豎井迷宮入口與雙金屬熱閘"
     name_en: "Solar Shaft Labyrinth & Bimetallic Thermal Gate"
     type: "labyrinth"
-    center: [0.0, 0.0, -52.0]
-    min_corridor_width_m: 6.0
-    bimetallic_gate_position: [0.0, 0.0, -48.0]
+    center: [0.0, 0.0, -88.0]
+    min_corridor_width_m: 6.5
+    bimetallic_gate_position: [0.0, 0.0, -68.0]
 
   - id: "kiln-heart-boss-arena"
-    name_zh: "聚光圓窯廳（守層 Boss 房）"
+    name_zh: "聚光圓窯廳（Ø70m 守層 Boss 房）"
     name_en: "The Solar Kiln-Heart Rotunda (Boss Arena)"
     type: "boss_arena"
-    center: [0.0, 0.0, -112.0]
-    diameter_m: 68.0
+    center: [0.0, 0.0, -142.0]
+    diameter_m: 70.0
     ceiling_height_m: 26.0
     friction: 0.76
     arena_mirrors: 3
@@ -93,17 +102,17 @@ zones:
 npcs:
   - id: "npc-f042-karlos"
     name_zh: "舊窯首席吹玻師・卡洛斯"
-    position: [13.5, 0.0, -6.0]
+    position: [16.0, 0.0, -7.8]
     zone: "solglass-plaza-safe-zone"
   - id: "npc-f042-sana"
     name_zh: "雲帆商隊驗光師・紗奈"
-    position: [-12.0, 0.0, 5.5]
+    position: [-15.2, 0.0, 6.2]
     zone: "solglass-plaza-safe-zone"
   - id: "npc-f042-gen"
     name_zh: "餘溫鏡湖釣叟・老源"
-    position: [7.2, 0.15, 32.5]
-    zone: "emberglass-basin"
+    position: [10.8, 0.2, 59.5]
+    zone: "great-emberglass-basin"
   - id: "npc-f042-ducknight"
     name_zh: "日暖田莊莊主・Ducknight"
-    position: [-14.0, 0.1, 22.0]
+    position: [-26.5, 0.1, 44.5]
     zone: "sunwarm-homestead"

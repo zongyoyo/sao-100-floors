@@ -115,10 +115,10 @@ export class SunwarmHomestead {
     this.soilDryMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.94 });
     this.soilWetMat = new THREE.MeshStandardMaterial({ color: 0x3b2718, roughness: 0.62 });
 
-    // 6 raised timber garden plots in a 3x2 grid inside Sunwarm Homestead (-21..-12, z: 22..29)
+    // 6 raised timber garden plots in a 3x2 grid inside expanded Sunwarm Homestead (-33.5..-26.7, z: 46.5..49.9)
     this.plots = [];
-    const baseX = -20.5;
-    const baseZ = 22.8;
+    const baseX = -33.5;
+    const baseZ = 46.5;
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 3; col++) {
         const idx = row * 3 + col;
