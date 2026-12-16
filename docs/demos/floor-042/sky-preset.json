@@ -1,0 +1,38 @@
+{
+  "$schema": "../../shared/sky/sky-preset.schema.json",
+  "id": "floor-042",
+  "floor": 42,
+  "name": {
+    "zh": "第 42 層・琥珀窯都暖陽",
+    "en": "Floor 42 · Solglass Golden Dusk"
+  },
+  "notes": "Act V warm golden sunlight with subtle amber thermal haze over the heliostat terraces and warm mineral mist at Emberglass Basin. Ceiling 310 m with subtle steel-dome seams.",
+  "dome": {
+    "heightM": 310,
+    "seams": 0.14
+  },
+  "atmosphere": {
+    "turbidity": 1.35,
+    "rayleigh": 1.12,
+    "exposure": 1.04
+  },
+  "fog": {
+    "density": 0.00038,
+    "horizonHaze": 0.44
+  },
+  "clouds": {
+    "coverage": 0.28,
+    "density": 0.80,
+    "speed": 0.9,
+    "altitudeM": 1350,
+    "windDeg": 245
+  },
+  "weather": {
+    "type": "clear",
+    "intensity": 0
+  },
+  "stars": {
+    "brightness": 1.05,
+    "milkyWay": 1.10
+  }
+}

@@ -1,0 +1,84 @@
+# 第 042 層 全感官環境規格（Sensory Environment Spec v1.0）
+# 對應第五幕「繁花工藝與中樞大都會」：暖陽、黃金暮色、溫礦霧氣、35% 鋼鐵可見度
+floor: 42
+zone_id: "floor-042-solglass-kiln-city"
+zone_name: "琥珀窯都・索爾格拉斯與映光梯田"
+human_curator: "@zongyoyo"
+ai_assisted: true
+
+physics:
+  gravity_m_s2: 9.81
+  atmospheric_pressure_kpa: 99.6
+  air_density_kg_m3: 1.198
+
+climate:
+  base_temp_c:
+    day: 24.5
+    night: 14.0
+  humidity_percent: 46
+  wind:
+    dominant_direction: "WSW"
+    speed_m_s_range: [2.4, 7.2]
+    gust_character: "掠過定日鏡梯田時帶著乾爽暖意，穿過主城鋼骨穹頂肋拱會發出低沉金屬共鳴"
+  weather_cycle:
+    - state: "golden_clear"
+      probability: 0.60
+    - state: "warm_basin_mist"
+      probability: 0.25
+    - state: "amber_cloud_drift"
+      probability: 0.15
+
+lighting:
+  sky_dome_ceiling_height_m: 310
+  sunlight_kelvin_noon: 5200
+  sunset_kelvin: 2650
+  night_ambient_source: "人工星幕微光、退火窯排氣孔透出的深橘爐火與黃銅街燈"
+  steel_castle_visibility: "主城市場穹頂為裸露鉚接鍛鋼肋拱（鋼鐵可見度 35%）；站在東緣垂鏡棧橋可直視雲海與第 43 層底盤下懸桁架；北方迷宮豎井本身即為六角鋼骨通風井"
+
+heliostat_optics:
+  mirror_count_terraces: 300
+  primary_controllable_mirrors: 3
+  beam_target_threshold_deg: 6.0
+  bimetallic_lock_activation_sec: 2.5
+  note: "全純物理光學反射與雙金屬受熱彎曲機制，嚴格無魔法"
+
+emberglass_basin_hydrology:
+  water_temp_c: 25.5
+  mineral_clarity_m: 6.5
+  dominant_fish_species:
+    - "琉璃鱗鱒 (Glass-Scale Trout)"
+    - "銅鰓鯉 (Copper-Gill Carp)"
+    - "熔紋鱸 (Kiln-Stripe Bass)"
+    - "金紋琉璃鱒 (Gilded Glass-Scale Trout — 稀有)"
+
+sensory_details:
+  olfactory_scents:
+    - source: "主城舊窯退火爐"
+      intensity: 0.72
+      note: "乾燥松木炭燃燒的焦木香與烤熱石英砂的微澀乾氣"
+    - source: "城南餘溫鏡湖"
+      intensity: 0.48
+      note: "25°C 溫礦水蒸騰的淡淡硫鐵礦氣息與潮濕柳木棧道味"
+    - source: "東緣垂鏡棧橋"
+      intensity: 0.35
+      note: "高空清冷雲霧夾雜鉚接鋼樑曬熱後的微弱金屬氣味"
+  tactile_surfaces:
+    - material: "暖色砂岩與嵌銅分度石板"
+      friction: 0.76
+      temperature_feel: "午後腳底傳來明顯暖意，黃銅刻度條比石面略燙"
+      footstep_feedback: "乾脆紮實，踩過嵌銅線時有細微金屬清響"
+    - material: "餘溫鏡湖潮濕原木棧道"
+      friction: 0.64
+      temperature_feel: "表面微濕溫潤，木板隨腳步輕微下沉回彈"
+      footstep_feedback: "低沉空心木響，伴隨下方溫水輕拍木樁聲"
+    - material: "垂鏡棧橋鍛鋼格柵"
+      friction: 0.70
+      temperature_feel: "迎風微涼，護欄有細密鉚釘凹凸觸感"
+      footstep_feedback: "清亮鋼鐵敲擊聲，腳下隱約透出高空氣流"
+  soundscape_layers:
+    ambient_bed: "遠處退火窯規律低沉的鼓風呼息聲與風掠黃銅鏡架的輕微嗡鳴"
+    midground_events:
+      - "舊窯吹玻工坊鐵管輕敲石台的清脆玻璃共鳴"
+      - "梯田蝸輪轉向齒輪每隔數分鐘的緩慢喀嚓校準聲"
+      - "餘溫鏡湖魚群躍出水面與木棧道浮標入水的水花聲"
+    spatial_acoustics: "鋼骨琉璃穹頂下具約 1.4 秒溫潤中高頻殘響；聚光豎井迷宮內聲音沿六角鋼壁垂直傳導，腳步回音可延續 2.8 秒"

@@ -1,0 +1,96 @@
+# 第 042 層 機讀空間拓撲與座標表（Machine-Readable Spatial Topology v1.0）
+# 座標與 docs/demos/floor-042/ 實機 3D 世界對齊（右側 +X 東、+Y 上、-Z 北）
+floor: 42
+zone_id: "floor-042-solglass-kiln-city"
+diameter_km: 5.90
+unit: "meter"
+coordinate_system: "right_handed_y_up"
+
+spawn_point:
+  name: "索爾格拉斯・轉移門日晷廣場"
+  position: [0.0, 0.0, 14.0]
+  look_at: [0.0, 3.0, -8.0]
+
+zones:
+  - id: "solglass-plaza-safe-zone"
+    name_zh: "索爾格拉斯・琥珀穹頂主城（安全區）"
+    name_en: "Solglass Amber-Dome Plaza (Safe Zone)"
+    type: "safe_zone"
+    center: [0.0, 0.0, 0.0]
+    radius_m: 34.0
+    landmarks:
+      - "轉移門巨型石拱"
+      - "中央黃銅日晷分度盤"
+      - "35% 鋼骨琥珀彩玻璃市場穹頂"
+      - "舊窯吹玻工坊與退火爐"
+      - "雲帆商隊濾片驗光亭"
+
+  - id: "heliostat-terraces"
+    name_zh: "西坡・定日鏡梯田"
+    name_en: "West Slope Heliostat Terraces"
+    type: "field_puzzle"
+    center: [-38.0, 3.5, -10.0]
+    radius_m: 30.0
+    interactive_mirrors:
+      - id: "heliostat-01"
+        name: "一號主定日鏡（南階）"
+        position: [-30.0, 2.2, 8.0]
+        target_yaw_deg: 28.0
+      - id: "heliostat-02"
+        name: "二號主定日鏡（中階）"
+        position: [-42.0, 4.4, -12.0]
+        target_yaw_deg: 46.0
+      - id: "heliostat-03"
+        name: "三號主定日鏡（裂紋主鏡・北階）"
+        position: [-32.0, 6.2, -32.0]
+        target_yaw_deg: 62.0
+
+  - id: "emberglass-basin"
+    name_zh: "城南・餘溫鏡湖與釣魚棧道"
+    name_en: "Emberglass Basin & Fishing Pier"
+    type: "life_skill_basin"
+    center: [4.0, -1.2, 48.0]
+    radius_m: 28.0
+    water_level_y: -0.9
+    fishing_pier_position: [4.0, 0.15, 34.5]
+
+  - id: "outer-edge-cantilever"
+    name_zh: "東緣・垂鏡棧橋（35% 鋼構外緣觀景台）"
+    name_en: "Outer-Edge Steel Cantilever Bridge"
+    type: "landmark"
+    center: [46.0, 1.0, 0.0]
+    radius_m: 18.0
+    friction: 0.70
+
+  - id: "solar-shaft-labyrinth"
+    name_zh: "北方・聚光豎井迷宮入口與雙金屬熱閘"
+    name_en: "Solar Shaft Labyrinth & Bimetallic Thermal Gate"
+    type: "labyrinth"
+    center: [0.0, 0.0, -52.0]
+    min_corridor_width_m: 6.0
+    bimetallic_gate_position: [0.0, 0.0, -48.0]
+
+  - id: "kiln-heart-boss-arena"
+    name_zh: "聚光圓窯廳（守層 Boss 房）"
+    name_en: "The Solar Kiln-Heart Rotunda (Boss Arena)"
+    type: "boss_arena"
+    center: [0.0, 0.0, -112.0]
+    diameter_m: 68.0
+    ceiling_height_m: 26.0
+    friction: 0.76
+    arena_mirrors: 3
+    skylight_shutters: 3
+
+npcs:
+  - id: "npc-f042-karlos"
+    name_zh: "舊窯首席吹玻師・卡洛斯"
+    position: [13.5, 0.0, -6.0]
+    zone: "solglass-plaza-safe-zone"
+  - id: "npc-f042-sana"
+    name_zh: "雲帆商隊驗光師・紗奈"
+    position: [-12.0, 0.0, 5.5]
+    zone: "solglass-plaza-safe-zone"
+  - id: "npc-f042-gen"
+    name_zh: "餘溫鏡湖釣叟・老源"
+    position: [7.2, 0.15, 32.5]
+    zone: "emberglass-basin"

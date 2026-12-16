@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f59e0b' d='M12 1 21 12 12 23 3 12Z'/%3E%3Cpath fill='%231e293b' d='M12 6 16 12 12 18 8 12Z'/%3E%3C/svg%3E">
+  <title>第 42 層：琥珀窯都與映光梯田（Solglass 3D 實機世界）| SAO 100 Floors</title>
+  <meta name="description" content="SAO 100 Floors 第 42 層《琥珀窯都與映光梯田 Solglass》瀏覽器 3D 實機世界：定日鏡光學解謎、城南餘溫鏡湖物理張力釣魚、35% 鋼骨穹頂與三階段守層 Boss 赫利奧克勞斯實戰。" />
+  <link rel="stylesheet" href="../../shared/aincrad-ui/menu.css" />
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --glass: rgba(15, 20, 28, 0.72);
+      --amber: #f5b349;
+      --amber-line: rgba(245, 179, 73, 0.44);
+      --cyan: #5eead4;
+      --ivory: #f5efe3;
+      --muted: #b8b2a6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #14100d; color: var(--ivory);
+      font-family: 'Noto Sans TC', 'JetBrains Mono', system-ui, sans-serif;
+      user-select: none;
+    }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #stage canvas { display: block; width: 100%; height: 100%; }
+    #err {
+      position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+      background: #120f0c; color: #f87171; font-size: 15px; z-index: 99999; padding: 24px; text-align: center;
+    }
+    #err:not(:empty) { display: flex; }
+
+    .sao-panel {
+      position: fixed; z-index: 20;
+      background: var(--glass);
+      border: 1px solid var(--amber-line);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    /* SAO Canon Top-Left Optical Player Gauge */
+    #hud-player {
+      top: 14px; left: 14px; padding: 10px 14px; width: min(300px, calc(100vw - 28px));
+      border-left: 3px solid var(--amber);
+    }
+    .eyebrow { font-size: 10px; letter-spacing: 0.2em; color: var(--amber); text-transform: uppercase; }
+    .floor-title { font-size: 15px; font-weight: 700; margin: 2px 0 6px; letter-spacing: 0.05em; }
+    .bar-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 10px; color: var(--muted); }
+    .bar-track {
+      flex: 1; height: 8px; background: rgba(255, 255, 255, 0.12);
+      transform: skewX(-24deg); overflow: hidden;
+    }
+    .bar-fill { height: 100%; width: 100%; background: #34d399; transition: width 0.14s ease, background 0.2s; }
+    #player-sp-fill { background: #38bdf8; }
+    .meta-row { font-size: 11px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px; }
+
+    /* Top-Right Controls & Waypoints */
+    #hud-right {
+      top: 14px; right: 14px; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 6px; max-width: min(360px, calc(100vw - 28px));
+    }
+    .btn-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .sao-btn {
+      background: rgba(255, 248, 232, 0.08);
+      border: 1px solid rgba(245, 179, 73, 0.42);
+      color: var(--ivory); font-size: 11px; padding: 5px 9px; cursor: pointer;
+      letter-spacing: 0.04em; transition: background 0.16s, border-color 0.16s;
+    }
+    .sao-btn:hover { background: rgba(245, 179, 73, 0.24); border-color: #ffd07a; }
+    .sao-btn.active { background: rgba(245, 179, 73, 0.34); border-color: #ffe09c; color: #fff; }
+    .sao-btn.accent { border-color: var(--cyan); background: rgba(94, 234, 212, 0.14); }
+
+    /* Boss Multi-Bar HUD (Top Center, offset cleanly below top-left/right panels) */
+    #boss-hud {
+      top: 108px; left: 50%; transform: translateX(-50%);
+      width: min(440px, calc(100vw - 32px)); padding: 10px 14px;
+      display: none; border-top: 2px solid #f59e0b;
+    }
+    #boss-hud.show { display: block; }
+    .boss-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+    .boss-name { font-size: 13px; font-weight: 700; color: #fde68a; letter-spacing: 0.06em; }
+    #boss-bar-badge { font-size: 10px; font-weight: 700; color: #7dd3fc; letter-spacing: 0.1em; }
+    #boss-status-note { font-size: 11px; color: #fde68a; margin-top: 5px; }
+
+    /* Phase Banner */
+    #phase-banner {
+      position: fixed; top: 24%; left: 50%; transform: translate(-50%, -10px);
+      z-index: 35; text-align: center; padding: 14px 26px;
+      background: linear-gradient(90deg, rgba(15, 20, 28, 0), rgba(15, 20, 28, 0.88) 18%, rgba(15, 20, 28, 0.88) 82%, rgba(15, 20, 28, 0));
+      border-top: 1px solid var(--amber); border-bottom: 1px solid var(--amber);
+      opacity: 0; pointer-events: none; transition: opacity 0.35s, transform 0.35s;
+      width: min(620px, 94vw);
+    }
+    #phase-banner.show { opacity: 1; transform: translate(-50%, 0); }
+    #phase-title { font-size: 19px; font-weight: 700; color: #fde68a; letter-spacing: 0.12em; }
+    #phase-sub { font-size: 12px; color: var(--ivory); margin-top: 5px; }
+
+    /* Interact Prompt */
+    #interact-prompt {
+      position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%);
+      z-index: 25; display: none; padding: 7px 16px; font-size: 12.5px; cursor: pointer;
+      background: rgba(15, 22, 32, 0.86); border: 1px solid var(--cyan); color: #ecfeff;
+      letter-spacing: 0.06em;
+    }
+    #interact-prompt.show { display: block; }
+
+    /* Fishing Tension HUD */
+    #fishing-hud {
+      bottom: 84px; left: 50%; transform: translateX(-50%);
+      width: min(400px, calc(100vw - 32px)); padding: 12px 16px; display: none;
+      border-top: 2px solid #38bdf8;
+    }
+    #fishing-hud.show { display: block; }
+    #fish-label { font-size: 12.5px; font-weight: 700; margin-bottom: 8px; color: #bae6fd; }
+
+    /* NPC Dialog */
+    #hud-dialog {
+      bottom: 66px; left: 50%; transform: translateX(-50%);
+      width: min(580px, calc(100vw - 28px)); padding: 14px 18px; display: none;
+      border-top: 2px solid var(--amber);
+    }
+    #hud-dialog.show { display: block; }
+    #dlg-name { font-size: 13px; font-weight: 700; color: var(--amber); margin-bottom: 6px; }
+    #dlg-text { font-size: 13px; line-height: 1.65; margin-bottom: 10px; }
+    #dlg-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Combat Quick Action Bar */
+    #combat-actions {
+      position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%);
+      z-index: 22; display: none; gap: 6px; flex-wrap: wrap; justify-content: center;
+      padding: 6px 10px; background: var(--glass); border: 1px solid var(--amber-line);
+    }
+    #combat-actions.show { display: flex; }
+
+    /* Toast & Bottom Controls Hint */
+    #toast {
+      position: fixed; bottom: 174px; left: 50%; transform: translateX(-50%);
+      z-index: 30; padding: 7px 16px; font-size: 12px;
+      background: rgba(15, 22, 32, 0.88); border-left: 3px solid var(--amber);
+      opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: 90vw; text-align: center;
+    }
+    #toast.show { opacity: 1; }
+
+    #hud-bottom {
+      bottom: 12px; left: 14px; padding: 6px 12px; font-size: 11px; color: var(--muted);
+      max-width: calc(100vw - 28px);
+    }
+
+    /* Canon SAO Victory Overlay */
+    #victory-overlay {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+      background: rgba(8, 12, 20, 0.72); backdrop-filter: blur(8px); text-align: center; padding: 24px;
+    }
+    #victory-overlay.show { display: flex; }
+    .victory-congrats {
+      font-size: clamp(26px, 5vw, 48px); font-weight: 700; letter-spacing: 0.24em;
+      color: #fde68a; text-shadow: 0 0 24px rgba(245, 179, 73, 0.65);
+    }
+    .victory-la {
+      padding: 10px 18px; border: 1px solid var(--cyan); background: rgba(15, 25, 36, 0.86);
+      font-size: 13px; line-height: 1.7; max-width: 480px;
+    }
+
+    @media (max-width: 720px) {
+      #hud-right { top: auto; bottom: 52px; right: 10px; }
+      #hud-bottom { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="err"></div>
+
+  <div id="hud-player" class="sao-panel">
+    <div class="eyebrow">Aincrad // Floor 042 · Act V</div>
+    <div class="floor-title">琥珀窯都與映光梯田 · Solglass</div>
+    <div class="bar-wrap">
+      <span>HP</span>
+      <div class="bar-track"><div id="player-hp-fill" class="bar-fill"></div></div>
+      <span>SP</span>
+      <div class="bar-track" style="max-width:72px"><div id="player-sp-fill" class="bar-fill"></div></div>
+    </div>
+    <div class="meta-row">
+      <span id="status-zone">索爾格拉斯主城</span>
+      <span id="status-mirrors">定日鏡：0/3</span>
+      <span id="status-fish">漁獲：0 尾</span>
+    </div>
+  </div>
+
+  <div id="boss-hud" class="sao-panel">
+    <div class="boss-head">
+      <span class="boss-name">窯心鑄衛・赫利奧克勞斯</span>
+      <span id="boss-bar-badge">×6 / 6 BARS</span>
+    </div>
+    <div class="bar-track" style="height:10px"><div id="boss-hp-fill" class="bar-fill"></div></div>
+    <div id="boss-status-note"></div>
+  </div>
+
+  <div id="hud-right" class="sao-panel">
+    <div class="btn-row" id="waypoint-bar"></div>
+    <div class="btn-row">
+      <button class="sao-btn" data-tod="noon">正午 5200K</button>
+      <button class="sao-btn active" data-tod="dusk">黃金暮色 2650K</button>
+      <button class="sao-btn" data-tod="night">星夜</button>
+      <button class="sao-btn accent" id="btn-audio">🔊 聲景開啟</button>
+      <button class="sao-btn" id="btn-menu">系統選單 [Esc]</button>
+      <button class="sao-btn" id="retry-btn" style="display:none;border-color:#ef4444;color:#fecaca">再次挑戰 Boss</button>
+    </div>
+  </div>
+
+  <div id="phase-banner">
+    <div id="phase-title"></div>
+    <div id="phase-sub"></div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="interact-prompt"></div>
+
+  <div id="fishing-hud" class="sao-panel">
+    <div id="fish-label">餘溫鏡湖釣魚中…</div>
+    <div class="bar-wrap">
+      <span>進度</span>
+      <div class="bar-track"><div id="fish-prog-fill" class="bar-fill" style="width:26%;background:#34d399"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <span>張力</span>
+      <div class="bar-track"><div id="fish-tens-fill" class="bar-fill" style="width:20%;background:#38bdf8"></div></div>
+    </div>
+    <div style="font-size:10.5px;color:#b8b2a6;margin-top:4px">按住 [左鍵 / Space / F] 收線 · 紅條暴衝時放手卸力 · [Esc] 收竿</div>
+  </div>
+
+  <div id="combat-actions">
+    <button class="sao-btn" id="btn-act-attack">⚔️ 斬擊 [左鍵]</button>
+    <button class="sao-btn active" id="btn-act-skill">✨ 琥珀連星 [E]</button>
+    <button class="sao-btn accent" id="btn-act-parry">🛡 精準彈反 [Q]</button>
+    <button class="sao-btn" id="btn-act-switch">⚡ Switch! 紗奈 [R]</button>
+    <button class="sao-btn" id="btn-act-crystal">💎 結晶 [C] ×3</button>
+  </div>
+
+  <div id="hud-dialog" class="sao-panel">
+    <div id="dlg-name"></div>
+    <div id="dlg-text"></div>
+    <div id="dlg-actions"></div>
+  </div>
+
+  <div id="hud-bottom" class="sao-panel">
+    WASD 移動 · 拖曳旋轉鏡頭 · 滾輪縮放 · V 視角 · F 互動（調鏡／釣魚／對話）· 戰鬥：左鍵斬擊 / E 劍技 / Q 彈反 / Shift 翻滾 / R Switch! · <a href="../../" style="color:#f5b349;text-decoration:none">返回百層觀測站</a>
+  </div>
+
+  <div id="victory-overlay">
+    <div class="victory-congrats">CONGRATULATIONS</div>
+    <div style="font-size:15px;letter-spacing:0.12em;color:#f5efe3">FLOOR 042 BOSS CLEARED — 窯心鑄衛・赫利奧克勞斯討伐完成</div>
+    <div class="victory-la">
+      <strong>🏆 Last Attack Bonus：《琥珀折光・日冕直劍（Solglass Refractor）》</strong><br/>
+      獲得 1,800 Col · 大馬士革疊鋼錠 ×2 · 北方通往第 43 層的螺旋鋼梯已解除封鎖！
+    </div>
+    <button class="sao-btn active" id="btn-victory-close" style="padding:8px 20px;font-size:13px">返回索爾格拉斯自由探索</button>
+  </div>
+
+  <dialog id="window" class="ac-menu"></dialog>
+
+  <script type="module">
+    import { launchLinkStartLogin } from '../../shared/link-start-login.js';
+    import { startFloor042 } from './main.js';
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('skip') === '1') {
+      startFloor042();
+    } else {
+      launchLinkStartLogin({
+        floorNumber: 42,
+        floorTitle: '琥珀窯都與映光梯田',
+        subtitle: 'SOLGLASS: THE AMBER KILN-CITY & MIRROR TERRACES',
+        onComplete: () => startFloor042(),
+      });
+    }
+  </script>
+</body>
+</html>

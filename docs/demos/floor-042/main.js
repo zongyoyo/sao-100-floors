@@ -1,0 +1,866 @@
+/**
+ * Floor 042 (Solglass) — Main WebGL2 Runtime (MIT)
+ * Integrates: Shared LINK START, Shared AincradSky, Floor-001 Contact AO Cinema Pipeline,
+ * Shared BgmCrossfader, Shared Aincrad System Menu, Heliostat Optics, Basin Fishing & Boss Combat.
+ */
+
+import * as THREE from 'three';
+import { AincradClock } from '../../shared/sky/sky-core.js';
+import { AincradSky, loadStarData, loadPreset } from '../../shared/sky/sky-render.js';
+import { createAincradCinemaPipeline } from '../floor-001/aincrad-lighting.js';
+import { createMenu, settingsPanel, syncSettings, paintVolume } from '../../shared/aincrad-ui/menu.js';
+import { createMaterials, loadSharedHdri } from './textures.js';
+import { SolglassAudio } from './audio.js';
+import { WORLD_CONFIG, buildSolglassWorld, getGroundHeight, resolveHorizontalCollision } from './world-geometry.js';
+import { createPlayerRig, createNpcActors, createHelioklausBoss } from './entities.js';
+import { EmberglassFishing } from './fishing.js';
+import { BossCombatEngine } from './combat.js';
+
+const SAVE_KEY = 'sao_f042_solglass_v1';
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore storage restrictions */ }
+  return {
+    branch: null, // 'true_anneal' | 'fast_glass'
+    mirrorsAligned: false,
+    bossCleared: false,
+    rareFishCaught: false,
+    fishLog: {},
+    col: 1200,
+    prefs: { quality: 'auto', show: true, skip: false, quiet: false, radar: true, muted: false, effects: 65, ambient: 45 },
+  };
+}
+
+function saveState(state) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch { /* ignore */ }
+}
+
+const WAYPOINTS = [
+  { id: 'plaza', label: '01 轉移門廣場', pos: [0, 0, 14], yaw: Math.PI },
+  { id: 'terraces', label: '02 定日鏡梯田', pos: [-22, 0, 6], yaw: -Math.PI * 0.4 },
+  { id: 'basin', label: '03 餘溫鏡湖釣魚', pos: [4, 0.18, 34.5], yaw: 0 },
+  { id: 'cantilever', label: '04 東緣垂鏡棧橋', pos: [45, 1.0, 0], yaw: Math.PI / 2 },
+  { id: 'rotunda', label: '05 聚光圓窯 Boss', pos: [0, 0, -84], yaw: Math.PI, requiresGate: true },
+];
+
+export async function startFloor042() {
+  const errEl = document.getElementById('err');
+  const canvasHost = document.getElementById('stage');
+  const state = loadState();
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    errEl.textContent = `WebGL 初始化失敗：${e.message}`;
+    return;
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  canvasHost.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xd8b88c, 0.0022);
+
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 700);
+
+  // Shared 4x MSAA Contact AO + Bloom Pipeline (strictly calls pipeline.render(scene)!)
+  const pipeline = createAincradCinemaPipeline(renderer, camera);
+  if (pipeline) pipeline.setMood('dusk');
+
+  // Lighting (driven by Shared AincradSky)
+  const dirLight = new THREE.DirectionalLight(0xffdfb0, 2.5);
+  dirLight.position.set(-48, 52, 26);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.camera.near = 5;
+  dirLight.shadow.camera.far = 220;
+  const sc = 85;
+  dirLight.shadow.camera.left = -sc;
+  dirLight.shadow.camera.right = sc;
+  dirLight.shadow.camera.top = sc;
+  dirLight.shadow.camera.bottom = -sc;
+  dirLight.shadow.bias = -0.0005;
+  dirLight.shadow.normalBias = 0.03;
+  scene.add(dirLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xffe7c2, 0x4b3b2c, 0.95);
+  scene.add(hemiLight);
+
+  // Load Shared Aincrad Sky + Floor 042 Preset
+  const clock = new AincradClock();
+  clock.setHours(16.65); // Golden Amber Dusk default for Act V Solglass
+  let sky = null;
+  try {
+    await loadStarData();
+    const preset = await loadPreset('./sky-preset.json');
+    sky = new AincradSky({ renderer, scene, camera, preset });
+  } catch {
+    scene.background = new THREE.Color(0xc89a66);
+  }
+
+  // Load Shared CC0 HDRI IBL (non-blocking)
+  loadSharedHdri(renderer, scene);
+
+  // Materials, Audio, World & Entities
+  const mats = createMaterials();
+  const audio = new SolglassAudio();
+  audio.setVolumes(state.prefs.effects / 100, state.prefs.ambient / 100);
+  audio.setMuted(state.prefs.muted);
+
+  const world = buildSolglassWorld(scene, mats);
+  if (state.mirrorsAligned) {
+    for (const h of world.heliostats) {
+      h.offsetDeg = 0;
+      h.syncTransform();
+    }
+    world.setGateUnlocked(true);
+  }
+
+  const player = createPlayerRig();
+  const playerPos = new THREE.Vector3(0, 0, 14);
+  let playerYaw = Math.PI;
+  player.root.position.copy(playerPos);
+  scene.add(player.root);
+
+  const npcs = createNpcActors(scene);
+  const sanaNpc = npcs.find((n) => n.id === 'sana');
+  const bossRig = createHelioklausBoss(scene, WORLD_CONFIG.arenaCenter);
+
+  // UI Helpers
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  function showToast(msg, sec = 3.2) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    toastTimer = sec;
+  }
+
+  const bannerEl = document.getElementById('phase-banner');
+  const bannerTitle = document.getElementById('phase-title');
+  const bannerSub = document.getElementById('phase-sub');
+  let bannerTimer = 0;
+  function showPhaseBanner(title, sub, sec = 4.2) {
+    bannerTitle.textContent = title;
+    bannerSub.textContent = sub;
+    bannerEl.classList.add('show');
+    bannerTimer = sec;
+  }
+
+  // Fishing System
+  const fishing = new EmberglassFishing(scene, audio, {
+    onToast: (m) => showToast(m, 3.0),
+    onCatch: (fish) => {
+      state.fishLog[fish.id] = (state.fishLog[fish.id] || 0) + 1;
+      state.col += fish.col;
+      if (fish.rare) {
+        state.rareFishCaught = true;
+        showPhaseBanner('🎣 釣獲稀有魚王：金紋琉璃鱒！', `獲得 ${fish.col} Col · 老源木棧道油燈永久點亮（flag_f042_gilded_trout_caught）`, 5.0);
+      } else {
+        showToast(`🎣 釣獲「${fish.nameZh}」！售予工坊／旅棧獲得 +${fish.col} Col`, 4.0);
+      }
+      saveState(state);
+      syncHudSummary();
+    },
+  });
+
+  // Boss Combat Engine
+  const combat = new BossCombatEngine(bossRig, sanaNpc, world, audio, {
+    onToast: (m) => showToast(m, 3.0),
+    onPhaseBanner: (t, s) => showPhaseBanner(t, s, 4.5),
+    onVictory: () => {
+      state.bossCleared = true;
+      state.col += 1800;
+      saveState(state);
+      syncHudSummary();
+      document.getElementById('victory-overlay').classList.add('show');
+    },
+    onDefeat: () => {
+      showPhaseBanner('HP 歸零 — 緊急轉移至圓窯入口', '點擊「再次挑戰」重整陣型（按 Q 彈反、R 呼叫紗奈 Switch!）', 5.0);
+      document.getElementById('retry-btn').style.display = 'inline-block';
+    },
+  });
+  if (state.bossCleared) {
+    combat.defeated = true;
+    bossRig.root.visible = false;
+  }
+
+  // Shared Aincrad System Menu
+  const menuDialog = document.getElementById('window');
+  const menu = createMenu(menuDialog, {
+    status: ['狀態', 'STATUS'],
+    quests: ['任務', 'QUESTS'],
+    fish: ['魚獲', 'FISHING'],
+    settings: ['設定', 'SYSTEM'],
+  }, 'FLOOR 042 // SOLGLASS');
+
+  function renderMenuTab(id) {
+    if (id === 'status') {
+      const aligned = world.heliostats.filter((h) => h.aligned).length;
+      const innPrice = state.branch === 'true_anneal' ? '1,155 Col（工藝固守）' : (state.branch === 'fast_glass' ? '880 Col（商會補貼）' : '1,050 Col（標準）');
+      menu.render({
+        id,
+        info: `Col: ${state.col}`,
+        html: `
+          <div style="display:grid;gap:10px;font-size:13px;line-height:1.7">
+            <div><strong>第 042 層｜琥珀窯都與映光梯田（Solglass）</strong></div>
+            <div>所屬大幕：第五幕「繁花工藝與中樞大都會」 · 直徑 5.9 km · 鋼鐵可見度 35%</div>
+            <div>定日鏡校準：<strong>${aligned} / 3</strong>（${world.isGateOpen() ? '雙金屬熱閘已開啟' : '待校準'}）</div>
+            <div>主線抉擇：<strong>${state.branch === 'true_anneal' ? '分支 A｜慢速退火固守工藝' : (state.branch === 'fast_glass' ? '分支 B｜快冷鏡片商會補貼' : '尚未抉擇（請洽卡洛斯／紗奈）')}</strong></div>
+            <div>松煙旅棧房價：${innPrice}</div>
+            <div>守層 Boss 赫利奧克勞斯：<strong>${state.bossCleared ? '✅ 已討伐（LA：琥珀折光・日冕直劍）' : '⚔️ 待攻略（6 血條）'}</strong></div>
+          </div>
+        `,
+      });
+    } else if (id === 'quests') {
+      menu.render({
+        id,
+        info: 'ACTIVE ARCS',
+        html: `
+          <div style="display:grid;gap:12px;font-size:13px;line-height:1.65">
+            <div><strong>📜 主線《裂鏡的黃昏》</strong><br/>1. 登西坡定日鏡梯田，按 [F] 校準三座黃銅定日鏡對準北方受光稜鏡。<br/>2. 與卡洛斯或紗奈對話決定退火路線。<br/>3. 穿過開啟的青銅巨門，討伐守層 Boss「窯心鑄衛・赫利奧克勞斯」。</div>
+            <div><strong>🎣 支線《鏡湖的斷劍捲線器》</strong><br/>前往城南「餘溫鏡湖」木棧道與老源交談，按 [F] 下竿捕獲稀有魚王「金紋琉璃鱒」（目前：${state.rareFishCaught ? '✅ 已完成' : '進行中'}）。</div>
+          </div>
+        `,
+      });
+    } else if (id === 'fish') {
+      const rows = [
+        ['琉璃鱗鱒', state.fishLog.glass_trout || 0],
+        ['銅鰓鯉', state.fishLog.copper_carp || 0],
+        ['熔紋鱸', state.fishLog.kiln_bass || 0],
+        ['金紋琉璃鱒（稀有）', state.fishLog.gilded_trout || 0],
+      ].map(([n, c]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>${n}</span><strong>× ${c}</strong></div>`).join('');
+      menu.render({
+        id,
+        info: 'EMBERGLASS BASIN',
+        html: `<div style="font-size:13px;line-height:1.7"><div style="margin-bottom:8px">25.5°C 溫礦湖釣魚紀錄（於城南棧道按 [F] 拋竿）：</div>${rows}</div>`,
+      });
+    } else {
+      menu.render({ id: 'settings', info: 'LOCAL PREFS', html: settingsPanel(state.prefs) });
+      syncSettings(menuDialog, state.prefs);
+    }
+  }
+
+  menuDialog.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-action]');
+    if (!btn) return;
+    const act = btn.dataset.action;
+    if (act === 'close' || act === 'back') {
+      menuDialog.close();
+      return;
+    }
+    if (act.startsWith('tab-')) {
+      renderMenuTab(act.slice(4));
+      return;
+    }
+    if (act.startsWith('quality-')) {
+      state.prefs.quality = act.slice(8);
+      renderer.setPixelRatio(state.prefs.quality === 'smooth' ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      syncSettings(menuDialog, state.prefs);
+      saveState(state);
+    } else if (act.startsWith('toggle-')) {
+      const k = act.slice(7);
+      state.prefs[k] = !state.prefs[k];
+      if (k === 'muted') audio.setMuted(state.prefs.muted);
+      syncSettings(menuDialog, state.prefs);
+      saveState(state);
+    }
+  });
+
+  menuDialog.addEventListener('input', (ev) => {
+    if (ev.target.matches('input[type="range"]')) {
+      paintVolume(ev.target);
+      const key = ev.target.dataset.range;
+      if (key === 'effects' || key === 'ambient') {
+        state.prefs[key] = Number(ev.target.value);
+        audio.setVolumes(state.prefs.effects / 100, state.prefs.ambient / 100);
+      }
+    }
+  });
+  menuDialog.addEventListener('change', () => saveState(state));
+
+  // NPC Dialog Panel
+  const dlgEl = document.getElementById('hud-dialog');
+  const dlgName = document.getElementById('dlg-name');
+  const dlgText = document.getElementById('dlg-text');
+  const dlgActions = document.getElementById('dlg-actions');
+  let dialogOpen = false;
+
+  function closeDialog() {
+    dialogOpen = false;
+    dlgEl.classList.remove('show');
+  }
+
+  function openNpcDialog(npc) {
+    dialogOpen = true;
+    dlgEl.classList.add('show');
+    dlgName.textContent = `${npc.nameZh}（${npc.role}）`;
+    dlgActions.innerHTML = '';
+
+    const aligned = world.heliostats.filter((h) => h.aligned).length;
+    if (npc.id === 'karlos') {
+      if (state.branch === 'true_anneal') {
+        dlgText.textContent = '「十二小時慢速退火撐住了。這批四色燈籍濾片夠送進第 49 層最深的長昏——別忘了，圓窯裡的赫利奧克勞斯舉盾時，用外環銅鏡反光打它背後的水冷管！」';
+      } else if (state.branch === 'fast_glass') {
+        dlgText.textContent = '「商會的快冷片是省事，松煙旅棧也降價了……但黃昏強逆光時，你自己看三號鏡的光束會不會抖。門開了就進去吧，活著走上第 43 層。」';
+      } else {
+        dlgText.textContent = aligned === 3
+          ? '「三座定日鏡都咬合了！但在放行第 49 層商隊濾片前，鐵冠商會開出補貼換快冷量產。你怎麼看？這決定會改變整座主城的物價與光路。」'
+          : `「別拿劍去砍北邊的青銅巨門——那是雙金屬熱敏鎖。先去西坡梯田按 [F] 校準三座黃銅定日鏡（目前 ${aligned}/3），光束一匯聚，門自己就會燙開。」`;
+        if (!state.branch) {
+          addDialogChoice('分支 A｜支持慢速退火（濾片零瑕疵、旅棧 +10% Col）', () => {
+            state.branch = 'true_anneal';
+            saveState(state);
+            syncHudSummary();
+            showToast('🔥 已選定分支 A：工藝固守（flag_f042_true_anneal）！獲得琥珀淬火砂包');
+            closeDialog();
+          });
+          addDialogChoice('分支 B｜接受商會快冷補貼（旅棧降至 880 Col、黃昏光路微色散）', () => {
+            state.branch = 'fast_glass';
+            saveState(state);
+            syncHudSummary();
+            showToast('⚖️ 已選定分支 B：商路妥協（flag_f042_fast_glass_deal）！主城物價調降');
+            closeDialog();
+          });
+        }
+      }
+    } else if (npc.id === 'sana') {
+      dlgText.textContent = state.bossCleared
+        ? '「赫利奧克勞斯倒下了！我會把你的通關紀錄附在送往第 49 層邁延山丘的雲帆商隊貨單上——通往第 43 層的鋼梯已開放。」'
+        : '「這些四色濾片（琥珀、靛、青、緋）是給第 49 層商隊過暗夜交易道用的，原料來自第 41 層白貓鎮。只要西坡三座定日鏡校準開門，進入圓窯後按 [R] 喊 Switch!，我會替你拉住 Boss 正面仇恨！」';
+    } else if (npc.id === 'gen') {
+      dlgText.textContent = state.rareFishCaught
+        ? '「你居然用我的斷劍捲線器拉起了金紋琉璃鱒！這盞防霧油燈我會一直替你留著——打累了就回棧道喝碗魚湯。」'
+        : '「北方迷宮隨時都在，不急。這片餘溫鏡湖匯聚退火窯排出的 25.5°C 溫礦水，站在棧道邊按 [F] 拋竿就能釣魚。秘訣和劍士彈反一樣：魚暴衝（紅條）時別硬扯，鬆手卸力！」';
+      addDialogChoice('🎣 立刻在棧道拋竿釣魚', () => {
+        closeDialog();
+        playerPos.copy(WORLD_CONFIG.pierPos);
+        playerYaw = 0;
+        fishing.startCast(playerPos, state.rareFishCaught);
+      });
+    }
+    addDialogChoice('關閉對話', closeDialog);
+  }
+
+  function addDialogChoice(label, fn) {
+    const b = document.createElement('button');
+    b.className = 'sao-btn';
+    b.textContent = label;
+    b.onclick = fn;
+    dlgActions.appendChild(b);
+  }
+
+  // Controls & Input State (camYaw = 0 places camera south of player looking north into Solglass Plaza)
+  const keys = {};
+  let camYaw = 0;
+  let camPitch = 0.28;
+  let camDist = 7.4;
+  let firstPerson = false;
+  let dragging = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    keys[code] = true;
+    audio.unlock();
+
+    if (menuDialog.open) return;
+    if (code === 'Escape') {
+      if (dialogOpen) { closeDialog(); return; }
+      if (fishing.isActive()) { fishing.cancel('已收竿結束釣魚。'); return; }
+      renderMenuTab('status');
+      menuDialog.showModal();
+      return;
+    }
+    if (dialogOpen) return;
+
+    if (fishing.isActive()) {
+      if (code === 'Space' || code === 'KeyF') {
+        e.preventDefault();
+        fishing.setReelHeld(true);
+      }
+      return;
+    }
+
+    if (code === 'KeyF' || code === 'KeyE') {
+      if (combat.active && code === 'KeyE') {
+        combat.triggerSwordSkill();
+      } else {
+        handleContextInteract();
+      }
+    } else if (code === 'KeyQ' && combat.active) {
+      combat.triggerParry();
+    } else if (code === 'KeyR' && combat.active) {
+      combat.triggerSwitch();
+    } else if (code === 'KeyC' && combat.active) {
+      combat.useCrystal();
+    } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (combat.active) {
+        const dir = getMoveInputVector();
+        combat.triggerDodge(dir);
+      }
+    } else if (code === 'KeyV') {
+      firstPerson = !firstPerson;
+      showToast(firstPerson ? '切換為第一人稱視角' : '切換為第三人稱防穿模鏡頭');
+    } else if (code === 'Digit1') teleportTo(0);
+    else if (code === 'Digit2') teleportTo(1);
+    else if (code === 'Digit3') teleportTo(2);
+    else if (code === 'Digit4') teleportTo(3);
+    else if (code === 'Digit5') teleportTo(4);
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (fishing.isActive() && (e.code === 'Space' || e.code === 'KeyF')) {
+      fishing.setReelHeld(false);
+    }
+  });
+
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    audio.unlock();
+    if (menuDialog.open || dialogOpen) return;
+    if (fishing.isActive()) {
+      if (e.button === 0) fishing.setReelHeld(true);
+      return;
+    }
+    if (e.button === 0 && combat.active) {
+      combat.triggerLightAttack();
+    } else if (e.button === 2 && combat.active) {
+      combat.triggerDodge(getMoveInputVector());
+    }
+    dragging = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+    if (fishing.isActive()) fishing.setReelHeld(false);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging || dialogOpen || menuDialog.open) return;
+    const dx = e.clientX - lastMouseX;
+    const dy = e.clientY - lastMouseY;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    camYaw -= dx * 0.0055;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0045, -0.22, 1.12);
+  });
+
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+  renderer.domElement.addEventListener('wheel', (e) => {
+    camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.004, 3.8, 13.5);
+  }, { passive: true });
+
+  // Touch drag look + touch buttons
+  let touchId = null;
+  renderer.domElement.addEventListener('touchstart', (e) => {
+    audio.unlock();
+    if (e.touches.length === 1) {
+      touchId = e.touches[0].identifier;
+      lastMouseX = e.touches[0].clientX;
+      lastMouseY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+  renderer.domElement.addEventListener('touchmove', (e) => {
+    for (const t of e.touches) {
+      if (t.identifier === touchId) {
+        camYaw -= (t.clientX - lastMouseX) * 0.006;
+        camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - lastMouseY) * 0.005, -0.22, 1.12);
+        lastMouseX = t.clientX;
+        lastMouseY = t.clientY;
+      }
+    }
+  }, { passive: true });
+
+  function getMoveInputVector() {
+    const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+    const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    const v = new THREE.Vector3();
+    if (keys.KeyW || keys.ArrowUp) v.add(fwd);
+    if (keys.KeyS || keys.ArrowDown) v.sub(fwd);
+    if (keys.KeyD || keys.ArrowRight) v.add(right);
+    if (keys.KeyA || keys.ArrowLeft) v.sub(right);
+    if (v.lengthSq() > 0.001) v.normalize();
+    return v;
+  }
+
+  function teleportTo(idx) {
+    const wp = WAYPOINTS[idx];
+    if (!wp) return;
+    if (wp.requiresGate && !world.isGateOpen()) {
+      showToast('北方雙金屬熱閘尚未開啟！請先到「02 定日鏡梯田」校準三座黃銅定日鏡。');
+      return;
+    }
+    if (fishing.isActive()) fishing.cancel();
+    playerPos.set(wp.pos[0], getGroundHeight(wp.pos[0], wp.pos[2]), wp.pos[2]);
+    playerYaw = wp.yaw;
+    camYaw = wp.yaw + Math.PI;
+    showToast(`傳送至：${wp.label}`);
+    if (wp.id === 'rotunda' && !combat.defeated) {
+      combat.enterArena(playerPos);
+    }
+  }
+
+  // Bind HUD buttons
+  const wpBar = document.getElementById('waypoint-bar');
+  WAYPOINTS.forEach((wp, i) => {
+    const b = document.createElement('button');
+    b.className = 'sao-btn';
+    b.textContent = wp.label;
+    b.onclick = () => teleportTo(i);
+    wpBar.appendChild(b);
+  });
+
+  document.querySelectorAll('[data-tod]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-tod]').forEach((x) => x.classList.remove('active'));
+      btn.classList.add('active');
+      const tod = btn.dataset.tod;
+      if (tod === 'noon') { clock.setHours(12.5); if (pipeline) pipeline.setMood('afternoon'); }
+      else if (tod === 'dusk') { clock.setHours(16.65); if (pipeline) pipeline.setMood('dusk'); }
+      else { clock.setHours(21.5); if (pipeline) pipeline.setMood('dawn'); }
+    });
+  });
+
+  document.getElementById('btn-menu').onclick = () => { renderMenuTab('status'); menuDialog.showModal(); };
+  document.getElementById('btn-audio').onclick = (e) => {
+    audio.unlock();
+    state.prefs.muted = !state.prefs.muted;
+    audio.setMuted(state.prefs.muted);
+    e.currentTarget.textContent = state.prefs.muted ? '🔇 靜音中' : '🔊 聲景開啟';
+    saveState(state);
+  };
+  document.getElementById('retry-btn').onclick = (e) => {
+    e.currentTarget.style.display = 'none';
+    combat.resetFight(playerPos);
+  };
+  document.getElementById('btn-victory-close').onclick = () => {
+    document.getElementById('victory-overlay').classList.remove('show');
+    audio.playZone('town');
+  };
+
+  // Combat quick buttons (also usable on touch!)
+  document.getElementById('btn-act-attack').onclick = () => combat.triggerLightAttack();
+  document.getElementById('btn-act-skill').onclick = () => combat.triggerSwordSkill();
+  document.getElementById('btn-act-parry').onclick = () => combat.triggerParry();
+  document.getElementById('btn-act-switch').onclick = () => combat.triggerSwitch();
+  document.getElementById('btn-act-crystal').onclick = () => combat.useCrystal();
+  document.getElementById('interact-prompt').onclick = () => handleContextInteract();
+
+  // Context interaction detection (Mirrors / NPCs / Fishing Pier / Arena Deflector Mirrors)
+  let currentTarget = null;
+  const promptEl = document.getElementById('interact-prompt');
+
+  function findNearestInteractable() {
+    if (dialogOpen || fishing.isActive()) return null;
+
+    if (combat.active) {
+      for (const am of world.arenaMirrors) {
+        if (playerPos.distanceTo(am.worldPos) < 5.5) {
+          return {
+            type: 'arena_mirror',
+            obj: am,
+            label: am.cooldown > 0 ? `銅鏡冷卻中 (${am.cooldown.toFixed(0)}s)` : '[F] 轉動外環銅鏡 — 反光直射 Boss 水冷管！',
+          };
+        }
+      }
+      return null;
+    }
+
+    for (const h of world.heliostats) {
+      if (playerPos.distanceTo(h.worldPos) < 6.0) {
+        return {
+          type: 'heliostat',
+          obj: h,
+          label: h.aligned
+            ? `${h.name} ✅ 已鎖定受光稜鏡`
+            : `[F] 搖動蝸輪校準 ${h.name}（偏差 ${h.offsetDeg > 0 ? '+' : ''}${h.offsetDeg}°）`,
+        };
+      }
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.pierPos) < 4.5) {
+      return { type: 'fishing', label: '[F] 在餘溫鏡湖拋竿釣魚（25.5°C 溫礦湖）' };
+    }
+
+    for (const npc of npcs) {
+      if (playerPos.distanceTo(npc.group.position) < 4.5) {
+        return { type: 'npc', obj: npc, label: `[F] 與 ${npc.nameZh} 交談` };
+      }
+    }
+
+    return null;
+  }
+
+  function handleContextInteract() {
+    const t = currentTarget;
+    if (!t) return;
+    if (t.type === 'npc') {
+      openNpcDialog(t.obj);
+    } else if (t.type === 'fishing') {
+      fishing.startCast(playerPos, state.rareFishCaught);
+    } else if (t.type === 'arena_mirror') {
+      combat.triggerArenaMirror(t.obj);
+    } else if (t.type === 'heliostat') {
+      const h = t.obj;
+      if (h.aligned) {
+        showToast(`${h.name} 已精準匯聚至北方聚光豎井！`);
+        return;
+      }
+      // Step 15 degrees toward 0° so players genuinely crank & watch the golden light beam swing into alignment!
+      const step = h.offsetDeg > 0 ? -15 : 15;
+      h.offsetDeg = Math.abs(h.offsetDeg) <= 15 ? 0 : h.offsetDeg + step;
+      h.syncTransform();
+      audio.playMirrorCrank(h.aligned);
+
+      const alignedCount = world.heliostats.filter((x) => x.aligned).length;
+      if (h.aligned) {
+        showToast(`✨ ${h.name} 光束鎖定受光稜鏡！（${alignedCount} / 3）`);
+      } else {
+        showToast(`⚙️ 轉動蝸輪：${h.name} 尚偏 ${Math.abs(h.offsetDeg)}°`);
+      }
+
+      if (alignedCount === 3 && !state.mirrorsAligned) {
+        state.mirrorsAligned = true;
+        saveState(state);
+        world.setGateUnlocked(true);
+        audio.playGateOpen();
+        showPhaseBanner('☀️ 三鏡光路匯聚 — 雙金屬熱閘開啟！', '北方聚光豎井青銅巨門已展開，可步入聚光圓窯廳挑戰守層 Boss！', 5.5);
+      }
+      syncHudSummary();
+    }
+  }
+
+  function syncHudSummary() {
+    const aligned = world.heliostats.filter((h) => h.aligned).length;
+    document.getElementById('status-mirrors').textContent = `定日鏡：${aligned}/3${world.isGateOpen() ? ' (已開門)' : ''}`;
+    const fishTotal = Object.values(state.fishLog).reduce((a, b) => a + b, 0);
+    document.getElementById('status-fish').textContent = `漁獲：${fishTotal} 尾 · ${state.col} Col`;
+  }
+  syncHudSummary();
+
+  // Spring-Arm Anti-Clipping Camera Raycaster
+  const raycaster = new THREE.Raycaster();
+  const camTarget = new THREE.Vector3();
+  const desiredCamPos = new THREE.Vector3();
+
+  // HUD DOM refs
+  const bossHudEl = document.getElementById('boss-hud');
+  const bossHpFill = document.getElementById('boss-hp-fill');
+  const bossBarBadge = document.getElementById('boss-bar-badge');
+  const bossStatusNote = document.getElementById('boss-status-note');
+  const playerHpFill = document.getElementById('player-hp-fill');
+  const playerSpFill = document.getElementById('player-sp-fill');
+  const combatBarEl = document.getElementById('combat-actions');
+  const fishHudEl = document.getElementById('fishing-hud');
+  const fishProgFill = document.getElementById('fish-prog-fill');
+  const fishTensFill = document.getElementById('fish-tens-fill');
+  const fishLabelEl = document.getElementById('fish-label');
+  const zoneLabelEl = document.getElementById('status-zone');
+
+  // Resize handler
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Main 60 FPS Loop
+  let lastNow = performance.now();
+  let lastZoneMusic = 'town';
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    const t = now * 0.001;
+
+    // 1. Update Shared Sky + Lighting
+    if (sky) {
+      sky.update(clock.tick(dt), dt);
+      sky.applyLighting({ sun: dirLight, hemi: hemiLight, fog: scene.fog });
+    }
+
+    // 2. Player Movement & Sliding Collision
+    let moveSpeed = 0;
+    const sprinting = Boolean(keys.ShiftLeft || keys.ShiftRight) && !combat.active;
+    if (!dialogOpen && !menuDialog.open && !fishing.isActive() && combat.dodgeTimer <= 0) {
+      const inputVec = getMoveInputVector();
+      if (inputVec.lengthSq() > 0.001) {
+        const baseSpd = sprinting ? 11.2 : (combat.active ? 7.8 : 7.0);
+        const speedMult = combat.postDelay > 0 ? 0.35 : 1.0;
+        moveSpeed = baseSpd * speedMult;
+        playerPos.addScaledVector(inputVec, moveSpeed * dt);
+        const desiredYaw = Math.atan2(inputVec.x, inputVec.z);
+        const diff = Math.atan2(Math.sin(desiredYaw - playerYaw), Math.cos(desiredYaw - playerYaw));
+        playerYaw += diff * Math.min(1, dt * 12);
+      }
+    }
+
+    resolveHorizontalCollision(playerPos, 0.55, world.colliders, world.isGateOpen());
+    playerPos.y = getGroundHeight(playerPos.x, playerPos.z);
+    player.root.position.copy(playerPos);
+    player.root.rotation.y = playerYaw;
+    player.root.visible = !firstPerson;
+
+    // Trigger Boss Fight seamlessly when crossing into the Kiln-Heart Rotunda!
+    if (playerPos.z < -81 && !combat.active && !combat.defeated) {
+      combat.enterArena(playerPos);
+    }
+
+    // Zone music & HUD label update
+    let zoneName = '索爾格拉斯・琥珀穹頂主城（安全區）';
+    let targetMusic = 'town';
+    if (playerPos.z < -78) {
+      zoneName = '聚光圓窯廳（守層 Boss 區）';
+      targetMusic = combat.active ? 'boss' : 'field';
+    } else if (playerPos.x < -19) {
+      zoneName = '西坡・定日鏡梯田';
+      targetMusic = 'field';
+    } else if (playerPos.z > 23) {
+      zoneName = '城南・餘溫鏡湖釣魚棧道';
+      targetMusic = 'town';
+    } else if (playerPos.x > 31) {
+      zoneName = '東緣・垂鏡棧橋（35% 鋼構外緣）';
+      targetMusic = 'field';
+    }
+    zoneLabelEl.textContent = zoneName;
+    if (targetMusic !== lastZoneMusic) {
+      lastZoneMusic = targetMusic;
+      audio.playZone(targetMusic);
+    }
+
+    // 3. Update Subsystems
+    world.update(dt, t, {
+      bossPhase: combat.active ? combat.phase : 0,
+      bossDefeated: combat.defeated,
+      rareFishCaught: state.rareFishCaught,
+    });
+    for (const npc of npcs) npc.update(dt, t, playerPos, combat.active);
+    combat.update(dt, playerPos, playerYaw);
+    player.updateAnimation(dt, {
+      speed: moveSpeed,
+      sprinting,
+      attackTimer: combat.attackTimer,
+      attackKind: combat.attackKind,
+      parryTimer: combat.parryTimer,
+      dodgeTimer: combat.dodgeTimer,
+      inCombat: combat.active,
+    });
+
+    // Fishing HUD update
+    const fishSnap = fishing.update(dt, t);
+    if (fishSnap) {
+      fishHudEl.classList.add('show');
+      fishProgFill.style.width = `${fishSnap.progress.toFixed(1)}%`;
+      fishTensFill.style.width = `${fishSnap.tension.toFixed(1)}%`;
+      fishTensFill.style.background = fishSnap.surging ? '#f43f5e' : '#38bdf8';
+      fishLabelEl.textContent = fishSnap.state === 'waiting'
+        ? '等待魚群咬鉤…'
+        : (fishSnap.state === 'bite' ? '❗ 浮標下沉！立刻按住收線！' : `${fishSnap.fishName} ${fishSnap.surging ? '⚠ 暴衝中：鬆手卸力！' : '✔ 穩定期：按住收線！'}`);
+    } else {
+      fishHudEl.classList.remove('show');
+    }
+
+    // Boss & Player Combat HUD
+    bossHudEl.classList.toggle('show', combat.active);
+    combatBarEl.classList.toggle('show', combat.active);
+    if (combat.active) {
+      const barHp = 1000;
+      const barsLeft = Math.max(1, Math.ceil(combat.hp / barHp));
+      const curBarRatio = ((combat.hp - 1) % barHp + 1) / barHp;
+      bossHpFill.style.width = `${(combat.hp > 0 ? curBarRatio * 100 : 0).toFixed(1)}%`;
+      bossHpFill.style.background = barsLeft > 4 ? '#34d399' : (barsLeft > 2 ? '#f59e0b' : '#ef4444');
+      bossBarBadge.textContent = `×${barsLeft} / 6 BARS · PHASE ${combat.phase}`;
+      bossStatusNote.textContent = combat.bossState === 'stagger'
+        ? '💥 破甲失衡中！傷害 ×1.6 全力輸出！'
+        : (combat.bossShielded ? '🛡 聚光巨盾減傷中 — 按 [R] 呼叫紗奈 Switch，去外環銅鏡按 [F] 破甲！' : '注意前搖紅圈，按 [Q] 精準彈反或 [Shift] 翻滾');
+      document.getElementById('btn-act-crystal').textContent = `💎 結晶 [C] ×${combat.crystals}`;
+    }
+
+    playerHpFill.style.width = `${((combat.playerHp / combat.playerMaxHp) * 100).toFixed(1)}%`;
+    playerHpFill.style.background = combat.playerHp > 500 ? '#34d399' : (combat.playerHp > 250 ? '#f59e0b' : '#ef4444');
+    playerSpFill.style.width = `${((combat.playerSp / combat.playerMaxSp) * 100).toFixed(1)}%`;
+
+    // Context prompt update
+    currentTarget = findNearestInteractable();
+    if (currentTarget) {
+      promptEl.textContent = currentTarget.label;
+      promptEl.classList.add('show');
+    } else {
+      promptEl.classList.remove('show');
+    }
+
+    // Timers for toast & banner
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) toastEl.classList.remove('show');
+    }
+    if (bannerTimer > 0) {
+      bannerTimer -= dt;
+      if (bannerTimer <= 0) bannerEl.classList.remove('show');
+    }
+
+    // 4. Camera Placement with Spring-Arm Raycast Anti-Clipping
+    camTarget.set(playerPos.x, playerPos.y + 1.55, playerPos.z);
+    if (firstPerson) {
+      camera.position.copy(camTarget);
+      camera.lookAt(
+        camTarget.x - Math.sin(camYaw) * 10,
+        camTarget.y - Math.sin(camPitch) * 6,
+        camTarget.z - Math.cos(camYaw) * 10
+      );
+    } else {
+      const horiz = Math.cos(camPitch) * camDist;
+      const vert = Math.sin(camPitch) * camDist;
+      desiredCamPos.set(
+        camTarget.x + Math.sin(camYaw) * horiz,
+        camTarget.y + Math.max(0.5, vert + 0.8),
+        camTarget.z + Math.cos(camYaw) * horiz
+      );
+
+      // Raycast from player head to desired camera position to avoid wall clipping
+      const rayDir = desiredCamPos.clone().sub(camTarget);
+      const maxD = rayDir.length();
+      if (maxD > 0.1) {
+        raycaster.set(camTarget, rayDir.normalize());
+        raycaster.far = maxD;
+        const hits = raycaster.intersectObjects(world.cameraObstructions, false);
+        if (hits.length > 0 && hits[0].distance < maxD) {
+          desiredCamPos.copy(camTarget).addScaledVector(rayDir, Math.max(1.6, hits[0].distance - 0.45));
+        }
+      }
+
+      // Micro camera shake on Parry / Steam Rupture / Heavy Hit
+      if (combat.screenShake > 0.01) {
+        desiredCamPos.x += (Math.random() - 0.5) * combat.screenShake;
+        desiredCamPos.y += (Math.random() - 0.5) * combat.screenShake;
+      }
+
+      camera.position.lerp(desiredCamPos, Math.min(1, dt * 14));
+      camera.lookAt(camTarget);
+    }
+
+    // 5. Render via Shared Contact AO + Bloom Pipeline (strictly passing scene!)
+    if (pipeline) {
+      pipeline.render(scene);
+    } else {
+      renderer.render(scene, camera);
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
