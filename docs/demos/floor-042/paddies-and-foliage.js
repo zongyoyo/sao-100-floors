@@ -9,9 +9,10 @@ function createGoldenRiceShaderMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uBaseColor: { value: new THREE.Color(0x9a6d1a) },
-      uMidColor: { value: new THREE.Color(0xe8af34) },
-      uTipColor: { value: new THREE.Color(0xffea96) },
+      uBaseColor: { value: new THREE.Color(0x2d6e2e) },   // Lush emerald-green stems & lower blades!
+      uStemColor: { value: new THREE.Color(0x63a637) },   // Fresh sunlit lime-green mid-leaves
+      uMidColor: { value: new THREE.Color(0xe5b535) },    // Ripening golden rice panicle
+      uTipColor: { value: new THREE.Color(0xffea8a) },    // Sunlit warm amber grain tips
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -27,19 +28,21 @@ function createGoldenRiceShaderMaterial() {
         pos.x += (0.14 + gust * 0.25) * bend;
         pos.z += (0.08 + gust * 0.15) * bend;
         pos.y -= 0.09 * bend;
-        vShade = 0.74 + 0.26 * (gust * 0.5 + 0.5);
+        vShade = 0.76 + 0.24 * (gust * 0.5 + 0.5);
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uBaseColor;
+      uniform vec3 uStemColor;
       uniform vec3 uMidColor;
       uniform vec3 uTipColor;
       varying float vHeight;
       varying float vShade;
       void main() {
-        vec3 col = mix(uBaseColor, uMidColor, smoothstep(0.05, 0.66, vHeight));
-        col = mix(col, uTipColor, smoothstep(0.60, 1.0, vHeight));
+        vec3 col = mix(uBaseColor, uStemColor, smoothstep(0.0, 0.44, vHeight));
+        col = mix(col, uMidColor, smoothstep(0.42, 0.74, vHeight));
+        col = mix(col, uTipColor, smoothstep(0.74, 1.0, vHeight));
         gl_FragColor = vec4(col * vShade, 1.0);
       }
     `,
@@ -116,17 +119,17 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
   const paddyGroup = new THREE.Group();
   root.add(paddyGroup);
 
-  // 1. Grand 8-Tier Stepped Golden Mirror-Paddy Valley (x: -116..-36, z: -38..42)
+  // 1. Grand 8-Tier Stepped Emerald-and-Gold Mirror-Paddy Valley (x: -116..-36, z: -38..42)
   const mirrorWaterMat = new THREE.MeshStandardMaterial({
-    color: 0xb98a4a,
-    emissive: 0x6e4716,
-    emissiveIntensity: 0.25,
-    roughness: 0.09,
-    metalness: 0.72,
+    color: 0x5ba89e,
+    emissive: 0x265e54,
+    emissiveIntensity: 0.22,
+    roughness: 0.08,
+    metalness: 0.68,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.84,
   });
-  const bundMat = new THREE.MeshStandardMaterial({ color: 0x7b6344, roughness: 0.92 });
+  const bundMat = new THREE.MeshStandardMaterial({ color: 0x4b7f36, roughness: 0.88 });
 
   const tierDefs = [
     { x0: -48, x1: -37, z0: -32, z1: 30, yOff: 0.08 },
@@ -389,8 +392,9 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
   flowerMatrices.forEach((m, i) => flowerInst.setMatrixAt(i, m));
   paddyGroup.add(flowerInst);
 
-  // 5. Distant Sculpted Mountain Rim (radius 195m, open on the East Cantilever abyss side!)
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x8f7454, roughness: 0.94 });
+  // 5. Distant Sculpted Lush Emerald-Olive Mountain Rim (radius 195m, open on the East Cantilever abyss side!)
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x4b6e44, roughness: 0.92 });
+  const rimMatWarm = new THREE.MeshStandardMaterial({ color: 0x5c7d48, roughness: 0.90 });
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     if (Math.cos(a) > 0.72) continue;
@@ -399,7 +403,7 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
     const hz = Math.sin(a) * dist - 10;
     const h = 28 + (i % 4) * 12;
     const r = 34 + (i % 3) * 10;
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), rimMat);
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 === 0 ? rimMat : rimMatWarm);
     hill.scale.set(1.4, 0.72, 1.2);
     hill.position.set(hx, h * 0.34 - 4, hz);
     hill.rotation.y = a;

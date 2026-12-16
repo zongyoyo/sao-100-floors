@@ -130,21 +130,52 @@ export function buildSolglassWorld(scene, mats) {
   const root = new THREE.Group();
   scene.add(root);
 
-  // 1. Grand Sculpted Open-World Terrain (380m x 420m)
+  // 1. Grand Sculpted Open-World Terrain (380m x 420m) with Lush Per-Vertex Biome Coloring!
   const terrainGeo = new THREE.PlaneGeometry(380, 420, 124, 136);
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position;
+  const colArr = new Float32Array(posAttr.count * 3);
+  const cMeadow = new THREE.Color(0x52823b);
+  const cLushSlope = new THREE.Color(0x639442);
+  const cMossShore = new THREE.Color(0x3f6f46);
+  const cSandRavine = new THREE.Color(0xcab693);
+  const cTmp = new THREE.Color();
+
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i) - 15;
     posAttr.setZ(i, vz);
-    // Drop eastern abyss dramatically beyond x = 70 for dramatic skybridge cloud sea!
+    let vy;
     if (vx > 70 && Math.abs(vz) < 115) {
-      posAttr.setY(i, -26);
+      vy = -26;
     } else {
-      posAttr.setY(i, getGroundHeight(vx, vz));
+      vy = getGroundHeight(vx, vz);
     }
+    posAttr.setY(i, vy);
+
+    // Organic noise variation across emerald highland grass, mossy lakeside & NW sandstone canyon
+    const n = Math.sin(vx * 0.065) * Math.cos(vz * 0.065) * 0.5 + 0.5;
+    cTmp.copy(cMeadow).lerp(cLushSlope, n);
+
+    // Mossy green banks around Great Emberglass Basin
+    const bd = Math.hypot(vx - WORLD_CONFIG.basinCenter.x, vz - WORLD_CONFIG.basinCenter.z);
+    if (bd < WORLD_CONFIG.basinRadius + 16) {
+      const shoreT = 1 - THREE.MathUtils.smoothstep(bd, WORLD_CONFIG.basinRadius - 2, WORLD_CONFIG.basinRadius + 16);
+      cTmp.lerp(cMossShore, shoreT * 0.72);
+    }
+
+    // Only NW Silica Ravine blends cleanly into bright white-sandstone canyon rock!
+    if (vx < -38 && vz < -38) {
+      const rx = THREE.MathUtils.smoothstep(-vx, 42, 64);
+      const rz = THREE.MathUtils.smoothstep(-vz, 42, 60);
+      cTmp.lerp(cSandRavine, rx * rz);
+    }
+
+    colArr[i * 3] = cTmp.r;
+    colArr[i * 3 + 1] = cTmp.g;
+    colArr[i * 3 + 2] = cTmp.b;
   }
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
   terrainGeo.computeVertexNormals();
   const terrain = new THREE.Mesh(terrainGeo, mats.silicaGround);
   terrain.receiveShadow = true;

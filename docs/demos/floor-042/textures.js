@@ -166,7 +166,8 @@ export function createMaterials() {
     roughness: 0.4,
   });
 
-  const silicaGround = makeSuite(loader, 'plaster', { repeat: [26, 26], color: 0xc2ab87, roughness: 0.94, normalScale: 0.9 });
+  const silicaGround = makeSuite(loader, 'plaster', { repeat: [32, 32], color: 0xffffff, roughness: 0.92, normalScale: 0.85 });
+  silicaGround.vertexColors = true;
 
   return {
     plazaStone,
