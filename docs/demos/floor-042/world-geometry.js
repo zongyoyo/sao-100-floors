@@ -527,9 +527,9 @@ export function buildSolglassWorld(scene, mats) {
 
   // 6. West Slope Heliostat Terraces — 3 Interactive Brass Mirrors + Real-Time Volumetric Light Beams
   const mirrorDefs = [
-    { id: 'heliostat-01', name: '一號主定日鏡（南階）', pos: new THREE.Vector3(-28, 0, 8), initialOffsetDeg: -45 },
-    { id: 'heliostat-02', name: '二號主定日鏡（中階）', pos: new THREE.Vector3(-39, 0, -10), initialOffsetDeg: 60 },
-    { id: 'heliostat-03', name: '三號主定日鏡（裂紋主鏡・北階）', pos: new THREE.Vector3(-30, 0, -28), initialOffsetDeg: -75 },
+    { id: 'heliostat-01', name: '一號主定日鏡（南階）', pos: new THREE.Vector3(-34, 0, 9.5), initialOffsetDeg: -45 },
+    { id: 'heliostat-02', name: '二號主定日鏡（中階）', pos: new THREE.Vector3(-42, 0, -10), initialOffsetDeg: 60 },
+    { id: 'heliostat-03', name: '三號主定日鏡（裂紋主鏡・北階）', pos: new THREE.Vector3(-32, 0, -28), initialOffsetDeg: -75 },
   ];
 
   const heliostats = mirrorDefs.map((def, idx) => {
@@ -625,21 +625,29 @@ export function buildSolglassWorld(scene, mats) {
     return state;
   });
 
-  // Ambient decorative terrace heliostats (InstancedMesh for 60 FPS!)
+  // Ambient decorative terrace heliostats with grounded brass posts (InstancedMesh for 60 FPS!)
   const decoMirrorGeo = new THREE.BoxGeometry(1.7, 1.2, 0.16);
-  const decoMirrorInst = new THREE.InstancedMesh(decoMirrorGeo, mats.brassPolished, 20);
+  const decoPostGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.9, 6);
+  const decoMirrorInst = new THREE.InstancedMesh(decoMirrorGeo, mats.brassPolished, 16);
+  const decoPostInst = new THREE.InstancedMesh(decoPostGeo, mats.terraceStone, 16);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < 20; i++) {
-    const mx = -46 - (i % 4) * 5.5;
-    const mz = -34 + Math.floor(i / 4) * 14 + ((i % 2) * 3);
-    const my = getGroundHeight(mx, mz) + 1.5;
-    dummy.position.set(mx, my, mz);
+  for (let i = 0; i < 16; i++) {
+    const mx = -50.5 - (i % 2) * 3.5;
+    const mz = -32 + Math.floor(i / 2) * 8.2;
+    const gy = getGroundHeight(mx, mz);
+    dummy.position.set(mx, gy + 0.85, mz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    decoPostInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(mx, gy + 2.05, mz);
     dummy.lookAt(WORLD_CONFIG.prismTarget);
     dummy.updateMatrix();
     decoMirrorInst.setMatrixAt(i, dummy.matrix);
   }
   decoMirrorInst.castShadow = true;
-  root.add(decoMirrorInst);
+  decoPostInst.castShadow = true;
+  root.add(decoPostInst, decoMirrorInst);
 
   // Build Golden Mirror-Paddy Terraces (7,000+ GPU wind-swaying rice stalks) + Sculpted Multi-Lobe Trees & Rim Hills!
   const paddies = buildGoldenPaddiesAndFoliage(

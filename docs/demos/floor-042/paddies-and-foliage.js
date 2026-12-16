@@ -54,28 +54,38 @@ function createGoldenRiceShaderMaterial() {
 }
 
 function buildRiceTuftGeometry() {
-  // Crossed tapered blades + drooping grain ear cluster (low-poly, high silhouette richness!)
+  // Lush 7-stalk fanned golden rice sheaf with drooping ripe grain panicles (thick billowing wave silhouette!)
   const positions = [];
-  const angles = [0, Math.PI / 3, (2 * Math.PI) / 3];
-  for (const a of angles) {
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const w0 = 0.075;
-    const w1 = 0.042;
-    const h1 = 0.72;
-    const h2 = 1.32;
-    // Lower quad (2 tris)
+  const stalks = [
+    { ox: 0.0, oz: 0.0, a: 0.0, lean: 0.14, h: 1.38 },
+    { ox: 0.14, oz: 0.08, a: 0.9, lean: 0.24, h: 1.28 },
+    { ox: -0.14, oz: 0.09, a: 1.9, lean: 0.26, h: 1.32 },
+    { ox: 0.12, oz: -0.12, a: 2.8, lean: 0.22, h: 1.24 },
+    { ox: -0.13, oz: -0.11, a: 3.9, lean: 0.25, h: 1.30 },
+    { ox: 0.02, oz: 0.16, a: 4.8, lean: 0.28, h: 1.22 },
+    { ox: -0.04, oz: -0.16, a: 5.6, lean: 0.24, h: 1.26 },
+  ];
+  for (const st of stalks) {
+    const ca = Math.cos(st.a);
+    const sa = Math.sin(st.a);
+    const dx = Math.cos(st.a + 0.5) * st.lean;
+    const dz = Math.sin(st.a + 0.5) * st.lean;
+    const w0 = 0.095;
+    const w1 = 0.068;
+    const h1 = st.h * 0.62;
+    const h2 = st.h;
+    // Lower lush leaf blade
     positions.push(
-      -w0 * ca, 0, -w0 * sa,
-      w0 * ca, 0, w0 * sa,
-      w1 * ca, h1, w1 * sa,
-      -w0 * ca, 0, -w0 * sa,
-      w1 * ca, h1, w1 * sa,
-      -w1 * ca, h1, -w1 * sa,
-      // Upper golden grain ear tip (drooping triangular tuft)
-      -w1 * ca, h1, -w1 * sa,
-      w1 * ca, h1, w1 * sa,
-      0.08 * ca, h2, 0.08 * sa
+      st.ox - w0 * ca, 0, st.oz - w0 * sa,
+      st.ox + w0 * ca, 0, st.oz + w0 * sa,
+      st.ox + dx * 0.45 + w1 * ca, h1, st.oz + dz * 0.45 + w1 * sa,
+      st.ox - w0 * ca, 0, st.oz - w0 * sa,
+      st.ox + dx * 0.45 + w1 * ca, h1, st.oz + dz * 0.45 + w1 * sa,
+      st.ox + dx * 0.45 - w1 * ca, h1, st.oz + dz * 0.45 - w1 * sa,
+      // Upper heavy arching golden rice panicle ear
+      st.ox + dx * 0.45 - w1 * 1.3 * ca, h1, st.oz + dz * 0.45 - w1 * 1.3 * sa,
+      st.ox + dx * 0.45 + w1 * 1.3 * ca, h1, st.oz + dz * 0.45 + w1 * 1.3 * sa,
+      st.ox + dx * 1.35, h2, st.oz + dz * 1.35
     );
   }
   const geo = new THREE.BufferGeometry();
@@ -193,10 +203,10 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
   const dummy = new THREE.Object3D();
 
   for (const tier of tierDefs) {
-    const stepX = 0.78;
-    const stepZ = 0.82;
-    for (let x = tier.x0 + 0.45; x <= tier.x1 - 0.55; x += stepX) {
-      for (let z = tier.z0 + 0.5; z <= tier.z1 - 0.5; z += stepZ) {
+    const stepX = 0.58;
+    const stepZ = 0.62;
+    for (let x = tier.x0 + 0.35; x <= tier.x1 - 0.45; x += stepX) {
+      for (let z = tier.z0 + 0.4; z <= tier.z1 - 0.4; z += stepZ) {
         // Keep footpaths & heliostat stone plinths completely clear!
         if (Math.abs(z - 0) < 1.35 || Math.abs(z + 16) < 1.2 || Math.abs(z - 12) < 1.2) continue;
         let blocked = false;
@@ -205,15 +215,15 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
         }
         if (blocked) continue;
         // Leave narrow mirror-water reflection bands near the eastern edge of each tier!
-        if (x > tier.x1 - 1.35 && ((Math.floor(z * 0.25) % 2) === 0)) continue;
+        if (x > tier.x1 - 0.95 && ((Math.floor(z * 0.25) % 2) === 0)) continue;
 
-        const jx = x + (Math.random() - 0.5) * 0.48;
-        const jz = z + (Math.random() - 0.5) * 0.48;
+        const jx = x + (Math.random() - 0.5) * 0.38;
+        const jz = z + (Math.random() - 0.5) * 0.38;
         const jy = getGroundHeight(jx, jz) + tier.yOff;
         dummy.position.set(jx, jy, jz);
         dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
-        const s = 0.78 + Math.random() * 0.48;
-        dummy.scale.set(s, s * (0.85 + Math.random() * 0.35), s);
+        const s = 0.92 + Math.random() * 0.44;
+        dummy.scale.set(s, s * (0.9 + Math.random() * 0.32), s);
         dummy.updateMatrix();
         riceMatrices.push(dummy.matrix.clone());
       }
