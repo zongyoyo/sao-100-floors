@@ -14,24 +14,36 @@ import { SolglassAudio } from './audio.js';
 import { WORLD_CONFIG, buildSolglassWorld, getGroundHeight, resolveHorizontalCollision } from './world-geometry.js';
 import { createPlayerRig, createNpcActors, createHelioklausBoss } from './entities.js';
 import { EmberglassFishing } from './fishing.js';
+import { SunwarmHomestead, CROP_DEFS, COOK_RECIPES, canCookRecipe, consumeRecipeIngredients } from './farming.js';
 import { BossCombatEngine } from './combat.js';
 
 const SAVE_KEY = 'sao_f042_solglass_v1';
 
 function loadState() {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch { /* ignore storage restrictions */ }
-  return {
-    branch: null, // 'true_anneal' | 'fast_glass'
+  const defaults = {
+    branch: null,
     mirrorsAligned: false,
     bossCleared: false,
     rareFishCaught: false,
     fishLog: {},
+    crops: { wheat: 1, sunherb: 1, melon: 0, tomato: 0 },
+    plots: null,
+    activeBuff: null,
+    kilnTempered: false,
+    homesteadHarvested: false,
+    feastCooked: false,
+    ducksFed: 0,
     col: 1200,
     prefs: { quality: 'auto', show: true, skip: false, quiet: false, radar: true, muted: false, effects: 65, ambient: 45 },
   };
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...defaults, ...parsed, crops: { ...defaults.crops, ...(parsed.crops || {}) }, prefs: { ...defaults.prefs, ...(parsed.prefs || {}) } };
+    }
+  } catch { /* ignore storage restrictions */ }
+  return defaults;
 }
 
 function saveState(state) {
@@ -43,9 +55,10 @@ function saveState(state) {
 const WAYPOINTS = [
   { id: 'plaza', label: '01 轉移門廣場', pos: [0, 0, 14], yaw: Math.PI },
   { id: 'terraces', label: '02 定日鏡梯田', pos: [-22, 0, 6], yaw: -Math.PI * 0.4 },
-  { id: 'basin', label: '03 餘溫鏡湖釣魚', pos: [4, 0.18, 34.5], yaw: 0 },
-  { id: 'cantilever', label: '04 東緣垂鏡棧橋', pos: [45, 1.0, 0], yaw: Math.PI / 2 },
-  { id: 'rotunda', label: '05 聚光圓窯 Boss', pos: [0, 0, -84], yaw: Math.PI, requiresGate: true },
+  { id: 'homestead', label: '03 日暖田莊 Ducknight', pos: [-13.5, 0.1, 19.5], yaw: 0 },
+  { id: 'basin', label: '04 餘溫鏡湖釣魚', pos: [4, 0.18, 34.5], yaw: 0 },
+  { id: 'cantilever', label: '05 東緣垂鏡棧橋', pos: [45, 1.0, 0], yaw: Math.PI / 2 },
+  { id: 'rotunda', label: '06 聚光圓窯 Boss', pos: [0, 0, -84], yaw: Math.PI, requiresGate: true },
 ];
 
 export async function startFloor042() {
@@ -174,6 +187,25 @@ export async function startFloor042() {
     },
   });
 
+  // Ducknight's Sunwarm Homestead 3D Farming System
+  const homestead = new SunwarmHomestead(scene, mats, audio, state.plots, {
+    onToast: (m) => showToast(m, 3.2),
+    onHarvest: (cropDef) => {
+      state.crops[cropDef.id] = (state.crops[cropDef.id] || 0) + 1;
+      state.col += cropDef.col;
+      if (!state.homesteadHarvested) {
+        state.homesteadHarvested = true;
+        state.col += 350;
+        showPhaseBanner('🌾 日暖田莊首次豐收！', `收成「${cropDef.nameZh}」＋獎金 350 Col！快去旁邊紅磚露營鍋煮一鍋農家菜！`, 4.6);
+      } else {
+        showToast(`🌾 收成「${cropDef.nameZh}」×1（+${cropDef.col} Col），可投入露營鍋烹調或餵小鴨！`, 3.6);
+      }
+      state.plots = homestead.serialize();
+      saveState(state);
+      syncHudSummary();
+    },
+  });
+
   // Boss Combat Engine
   const combat = new BossCombatEngine(bossRig, sanaNpc, world, audio, {
     onToast: (m) => showToast(m, 3.0),
@@ -190,6 +222,8 @@ export async function startFloor042() {
       document.getElementById('retry-btn').style.display = 'inline-block';
     },
   });
+  if (state.activeBuff) combat.applyFoodBuff(state.activeBuff);
+  if (state.kilnTempered) combat.applyKilnTemper();
   if (state.bossCleared) {
     combat.defeated = true;
     bossRig.root.visible = false;
@@ -229,21 +263,23 @@ export async function startFloor042() {
         html: `
           <div style="display:grid;gap:12px;font-size:13px;line-height:1.65">
             <div><strong>📜 主線《裂鏡的黃昏》</strong><br/>1. 登西坡定日鏡梯田，按 [F] 校準三座黃銅定日鏡對準北方受光稜鏡。<br/>2. 與卡洛斯或紗奈對話決定退火路線。<br/>3. 穿過開啟的青銅巨門，討伐守層 Boss「窯心鑄衛・赫利奧克勞斯」。</div>
+            <div><strong>🌾 農家樂支線《鴨騎士的日暖田莊》</strong><br/>在西南溫室找 <strong>Ducknight</strong> 與小鴨「暖羽」種植作物（${state.homesteadHarvested ? '✅ 已豐收' : '進行中'}），並用露營鑄鐵鍋烹調招牌料理（${state.feastCooked ? '✅ 已開鍋' : '待烹調'}）。</div>
             <div><strong>🎣 支線《鏡湖的斷劍捲線器》</strong><br/>前往城南「餘溫鏡湖」木棧道與老源交談，按 [F] 下竿捕獲稀有魚王「金紋琉璃鱒」（目前：${state.rareFishCaught ? '✅ 已完成' : '進行中'}）。</div>
           </div>
         `,
       });
     } else if (id === 'fish') {
-      const rows = [
+      const fishRows = [
         ['琉璃鱗鱒', state.fishLog.glass_trout || 0],
         ['銅鰓鯉', state.fishLog.copper_carp || 0],
         ['熔紋鱸', state.fishLog.kiln_bass || 0],
         ['金紋琉璃鱒（稀有）', state.fishLog.gilded_trout || 0],
-      ].map(([n, c]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>${n}</span><strong>× ${c}</strong></div>`).join('');
+      ].map(([n, c]) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>🎣 ${n}</span><strong>× ${c}</strong></div>`).join('');
+      const cropRows = CROP_DEFS.map((c) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>🌾 ${c.nameZh}</span><strong>× ${state.crops[c.id] || 0}</strong></div>`).join('');
       menu.render({
         id,
-        info: 'EMBERGLASS BASIN',
-        html: `<div style="font-size:13px;line-height:1.7"><div style="margin-bottom:8px">25.5°C 溫礦湖釣魚紀錄（於城南棧道按 [F] 拋竿）：</div>${rows}</div>`,
+        info: 'HOMESTEAD & BASIN',
+        html: `<div style="font-size:13px;line-height:1.65"><div style="margin-bottom:6px"><strong>日暖田莊農產</strong>（餵鴨次數：${state.ducksFed} 次）：</div>${cropRows}<div style="margin:10px 0 6px"><strong>餘溫鏡湖漁獲</strong>：</div>${fishRows}</div>`,
       });
     } else {
       menu.render({ id: 'settings', info: 'LOCAL PREFS', html: settingsPanel(state.prefs) });
@@ -348,8 +384,63 @@ export async function startFloor042() {
         playerYaw = 0;
         fishing.startCast(playerPos, state.rareFishCaught);
       });
+    } else if (npc.id === 'ducknight') {
+      const bonusNote = state.mirrorsAligned ? '西坡定日鏡一對準，我溫室的作物生長直接飆到 1.5 倍速！' : '要是你能幫忙把西坡定日鏡校準，溫室反光板亮起來，作物會長得更快喔！';
+      dlgText.textContent = `「嗨，旅人！我是 Ducknight，旁邊嘎嘎叫那隻是暖羽。通關交給急著往前衝的人，在這裡先把這六塊溫室地種好、釣兩條湖魚丟進紅磚大鍋燉香才是正經事！${bonusNote}」`;
+      addDialogChoice('🍲 開啟紅磚露營鑄鐵鍋（現場煮增益料理）', () => openCookingDialog());
+      addDialogChoice('🌾 向 Ducknight 討免費體驗包（金麥＋日照香草各 +1）', () => {
+        state.crops.wheat = (state.crops.wheat || 0) + 1;
+        state.crops.sunherb = (state.crops.sunherb || 0) + 1;
+        saveState(state);
+        syncHudSummary();
+        audio.playHarvest();
+        showToast('🎁 Ducknight 塞給你剛採的「金麥」與「日照香草」各 ×1！');
+        closeDialog();
+      });
+      addDialogChoice('🦆 餵小鴨暖羽吃麥粒', () => {
+        closeDialog();
+        feedDuckBuddy();
+      });
     }
     addDialogChoice('關閉對話', closeDialog);
+  }
+
+  function openCookingDialog() {
+    dialogOpen = true;
+    dlgEl.classList.add('show');
+    dlgName.textContent = '🍲 日暖田莊・紅磚露營鑄鐵鍋（Ducknight 農家料理）';
+    const totalFish = Object.values(state.fishLog).reduce((a, b) => a + b, 0);
+    dlgText.textContent = `現有食材｜金麥 ×${state.crops.wheat || 0}、日照香草 ×${state.crops.sunherb || 0}、琥珀蜜瓜 ×${state.crops.melon || 0}、琉璃番茄 ×${state.crops.tomato || 0}、湖魚總計 ×${totalFish}。挑選一道現場烹調獲得戰前增益：`;
+    dlgActions.innerHTML = '';
+    for (const r of COOK_RECIPES) {
+      const ok = canCookRecipe(r, state.crops, state.fishLog);
+      const reqParts = Object.entries(r.requires.crops || {}).map(([k, v]) => `${(CROP_DEFS.find((c) => c.id === k)?.nameZh || k)}×${v}`);
+      if (r.requires.fishAny) reqParts.push(`任意湖魚×${r.requires.fishAny}`);
+      addDialogChoice(`${ok ? '🔥' : '🔒'} ${r.nameZh}（需 ${reqParts.join('+')}｜${r.desc}）`, () => {
+        if (!canCookRecipe(r, state.crops, state.fishLog)) {
+          showToast(`食材不足！需：${reqParts.join(' + ')}（可在溫室種田或南邊鏡湖釣魚）`);
+          return;
+        }
+        consumeRecipeIngredients(r, state.crops, state.fishLog);
+        state.activeBuff = r.buff;
+        if (r.id === 'ducknight_feast') state.feastCooked = true;
+        combat.applyFoodBuff(r.buff);
+        audio.playCooking();
+        saveState(state);
+        syncHudSummary();
+        showPhaseBanner(`🍲 烹調完成：${r.nameZh}！`, `已獲得永久戰前增益：${r.desc}`, 4.2);
+        closeDialog();
+      });
+    }
+    addDialogChoice('離開露營鍋', closeDialog);
+  }
+
+  function feedDuckBuddy() {
+    state.ducksFed = (state.ducksFed || 0) + 1;
+    world.triggerDuckHappy();
+    audio.playDuckQuack();
+    saveState(state);
+    showToast(`🦆 暖羽開心地拍翅轉圈嘎嘎叫！（累計餵鴨 ${state.ducksFed} 次）`);
   }
 
   function addDialogChoice(label, fn) {
@@ -366,9 +457,19 @@ export async function startFloor042() {
   let camPitch = 0.28;
   let camDist = 7.4;
   let firstPerson = false;
+  let scenicMode = null; // null | 'bench' | 'overlook'
+  let todIndex = 1; // 0: dawn, 1: dusk, 2: noon, 3: night
   let dragging = false;
   let lastMouseX = 0;
   let lastMouseY = 0;
+
+  function applyTodPreset(tod) {
+    document.querySelectorAll('[data-tod]').forEach((x) => x.classList.toggle('active', x.dataset.tod === tod));
+    if (tod === 'noon') { clock.setHours(12.5); if (pipeline) pipeline.setMood('afternoon'); }
+    else if (tod === 'dusk') { clock.setHours(16.65); if (pipeline) pipeline.setMood('dusk'); }
+    else if (tod === 'dawn') { clock.setHours(6.2); if (pipeline) pipeline.setMood('dawn'); }
+    else { clock.setHours(21.5); if (pipeline) pipeline.setMood('dawn'); }
+  }
 
   window.addEventListener('keydown', (e) => {
     const code = e.code;
@@ -378,12 +479,17 @@ export async function startFloor042() {
     if (menuDialog.open) return;
     if (code === 'Escape') {
       if (dialogOpen) { closeDialog(); return; }
+      if (scenicMode) { scenicMode = null; showToast('已離開觀景／休憩視角。'); return; }
       if (fishing.isActive()) { fishing.cancel('已收竿結束釣魚。'); return; }
       renderMenuTab('status');
       menuDialog.showModal();
       return;
     }
     if (dialogOpen) return;
+
+    if (scenicMode && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) {
+      scenicMode = null;
+    }
 
     if (fishing.isActive()) {
       if (code === 'Space' || code === 'KeyF') {
@@ -393,7 +499,10 @@ export async function startFloor042() {
       return;
     }
 
-    if (code === 'KeyF' || code === 'KeyE') {
+    if (code === 'KeyT') {
+      const nextSeed = homestead.cycleSeed();
+      showToast(`🌱 切換播種種子為：${nextSeed.nameZh}（成熟 ${nextSeed.growSec}s · 售價 ${nextSeed.col} Col）`);
+    } else if (code === 'KeyF' || code === 'KeyE') {
       if (combat.active && code === 'KeyE') {
         combat.triggerSwordSkill();
       } else {
@@ -418,6 +527,7 @@ export async function startFloor042() {
     else if (code === 'Digit3') teleportTo(2);
     else if (code === 'Digit4') teleportTo(3);
     else if (code === 'Digit5') teleportTo(4);
+    else if (code === 'Digit6') teleportTo(5);
   });
 
   window.addEventListener('keyup', (e) => {
@@ -525,14 +635,7 @@ export async function startFloor042() {
   });
 
   document.querySelectorAll('[data-tod]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-tod]').forEach((x) => x.classList.remove('active'));
-      btn.classList.add('active');
-      const tod = btn.dataset.tod;
-      if (tod === 'noon') { clock.setHours(12.5); if (pipeline) pipeline.setMood('afternoon'); }
-      else if (tod === 'dusk') { clock.setHours(16.65); if (pipeline) pipeline.setMood('dusk'); }
-      else { clock.setHours(21.5); if (pipeline) pipeline.setMood('dawn'); }
-    });
+    btn.addEventListener('click', () => applyTodPreset(btn.dataset.tod));
   });
 
   document.getElementById('btn-menu').onclick = () => { renderMenuTab('status'); menuDialog.showModal(); };
@@ -592,8 +695,42 @@ export async function startFloor042() {
       }
     }
 
+    // Sunwarm Homestead 6 farm plots
+    for (const plot of homestead.plots) {
+      if (playerPos.distanceTo(plot.worldPos) < 2.6) {
+        return { type: 'farm_plot', obj: plot, label: homestead.getPlotPrompt(plot) };
+      }
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.cookingPotPos) < 3.4) {
+      return { type: 'cooking_pot', label: '[F] 🍲 使用日暖田莊紅磚露營鍋烹調料理' };
+    }
+
+    if (playerPos.distanceTo(world.duckBuddy.position) < 3.0) {
+      return { type: 'duck_buddy', label: '[F] 🦆 餵食 Ducknight 的小黃鴨「暖羽」' };
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.benchPos) < 2.8) {
+      return { type: 'bench', label: scenicMode === 'bench' ? '[F] 起身離開湖畔長椅' : '[F] 🪑 坐在湖畔長椅休憩看夕陽（緩慢回血）' };
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.kilnForgePos) < 4.2) {
+      return {
+        type: 'kiln_forge',
+        label: state.kilnTempered ? '🔥 武器已完成琥珀退火淬火（傷害 +15%）' : '[F] 🔥 在舊窯退火爐進行大馬士革琥珀淬火（攻擊 +15%）',
+      };
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.sundialPos) < 3.4) {
+      return { type: 'sundial', label: '[F] ☀️ 撥動廣場黃銅日晷（切換天色＋玻璃穹頂風鈴合鳴）' };
+    }
+
+    if (playerPos.distanceTo(WORLD_CONFIG.bellOverlookPos) < 4.6) {
+      return { type: 'cantilever_bell', label: scenicMode === 'overlook' ? '[F] 退出高空鋼構遠景' : '[F] 🔔 敲響東緣雲海風鐘＋仰望第 43 層鋼鐵巨構' };
+    }
+
     if (playerPos.distanceTo(WORLD_CONFIG.pierPos) < 4.5) {
-      return { type: 'fishing', label: '[F] 在餘溫鏡湖拋竿釣魚（25.5°C 溫礦湖）' };
+      return { type: 'fishing', label: '[F] 🎣 在餘溫鏡湖拋竿釣魚（25.5°C 溫礦湖）' };
     }
 
     for (const npc of npcs) {
@@ -610,6 +747,46 @@ export async function startFloor042() {
     if (!t) return;
     if (t.type === 'npc') {
       openNpcDialog(t.obj);
+    } else if (t.type === 'farm_plot') {
+      homestead.interactPlot(t.obj);
+      state.plots = homestead.serialize();
+      saveState(state);
+    } else if (t.type === 'cooking_pot') {
+      openCookingDialog();
+    } else if (t.type === 'duck_buddy') {
+      feedDuckBuddy();
+    } else if (t.type === 'bench') {
+      scenicMode = scenicMode === 'bench' ? null : 'bench';
+      if (scenicMode === 'bench') {
+        audio.playWindChime();
+        showToast('🪑 坐在餘溫鏡湖木椅上吹風休憩——HP／SP 緩緩回復（按 WASD 或 Esc 起身）');
+      }
+    } else if (t.type === 'kiln_forge') {
+      if (state.kilnTempered) {
+        showToast('🔥 你的單手劍已鍍上琥珀退火光澤（全傷害 +15% 生效中）！');
+      } else {
+        state.kilnTempered = true;
+        combat.applyKilnTemper();
+        audio.playKilnTemper();
+        saveState(state);
+        syncHudSummary();
+        showPhaseBanner('🔥 舊窯大馬士革琥珀淬火完成！', '劍刃已覆上微槽折光塗層，斬擊與劍技傷害永久 +15%！', 4.0);
+      }
+    } else if (t.type === 'sundial') {
+      const order = ['noon', 'dusk', 'night', 'dawn'];
+      todIndex = (todIndex + 1) % order.length;
+      const nextTod = order[todIndex];
+      applyTodPreset(nextTod);
+      audio.playWindChime();
+      const labels = { noon: '正午 5200K 暖陽', dusk: '黃金暮色 2650K', night: '星夜爐火', dawn: '琥珀晨曦' };
+      showToast(`☀️ 撥動黃銅日晷：天幕轉入「${labels[nextTod]}」，穹頂彩玻風鈴清響！`);
+    } else if (t.type === 'cantilever_bell') {
+      world.ringCantileverBell();
+      audio.playWindChime();
+      scenicMode = scenicMode === 'overlook' ? null : 'overlook';
+      if (scenicMode === 'overlook') {
+        showToast('🔔 雲海風鐘迴盪高空！切換鋼鐵之城巨構仰望視角（按 WASD 或 Esc 返回）');
+      }
     } else if (t.type === 'fishing') {
       fishing.startCast(playerPos, state.rareFishCaught);
     } else if (t.type === 'arena_mirror') {
@@ -648,7 +825,12 @@ export async function startFloor042() {
     const aligned = world.heliostats.filter((h) => h.aligned).length;
     document.getElementById('status-mirrors').textContent = `定日鏡：${aligned}/3${world.isGateOpen() ? ' (已開門)' : ''}`;
     const fishTotal = Object.values(state.fishLog).reduce((a, b) => a + b, 0);
-    document.getElementById('status-fish').textContent = `漁獲：${fishTotal} 尾 · ${state.col} Col`;
+    const cropTotal = Object.values(state.crops).reduce((a, b) => a + b, 0);
+    document.getElementById('status-fish').textContent = `農產 ${cropTotal} · 漁獲 ${fishTotal} · ${state.col} Col`;
+    const buffParts = [];
+    if (state.activeBuff) buffParts.push(`🍲 ${state.activeBuff.label}`);
+    if (state.kilnTempered) buffParts.push('🔥 琥珀淬火+15%');
+    document.getElementById('status-buff').textContent = buffParts.length ? buffParts.join(' ｜ ') : '尚未進食／淬火（可至日暖田莊或舊窯強化）';
   }
   syncHudSummary();
 
@@ -727,6 +909,9 @@ export async function startFloor042() {
     if (playerPos.z < -78) {
       zoneName = '聚光圓窯廳（守層 Boss 區）';
       targetMusic = combat.active ? 'boss' : 'field';
+    } else if (playerPos.x < -7 && playerPos.z > 17 && playerPos.z < 34) {
+      zoneName = '西南・Ducknight 的日暖田莊';
+      targetMusic = 'town';
     } else if (playerPos.x < -19) {
       zoneName = '西坡・定日鏡梯田';
       targetMusic = 'field';
@@ -749,6 +934,11 @@ export async function startFloor042() {
       bossDefeated: combat.defeated,
       rareFishCaught: state.rareFishCaught,
     });
+    homestead.update(dt, t, world.isGateOpen());
+    if (scenicMode === 'bench') {
+      combat.playerHp = Math.min(combat.playerMaxHp, combat.playerHp + dt * 65);
+      combat.playerSp = Math.min(combat.playerMaxSp, combat.playerSp + dt * 25);
+    }
     for (const npc of npcs) npc.update(dt, t, playerPos, combat.active);
     combat.update(dt, playerPos, playerYaw);
     player.updateAnimation(dt, {
@@ -814,9 +1004,17 @@ export async function startFloor042() {
       if (bannerTimer <= 0) bannerEl.classList.remove('show');
     }
 
-    // 4. Camera Placement with Spring-Arm Raycast Anti-Clipping
+    // 4. Camera Placement with Scenic Overlook / Bench Modes & Spring-Arm Anti-Clipping
     camTarget.set(playerPos.x, playerPos.y + 1.55, playerPos.z);
-    if (firstPerson) {
+    if (scenicMode === 'overlook') {
+      desiredCamPos.set(42, 6.2, 11.5);
+      camera.position.lerp(desiredCamPos, Math.min(1, dt * 3.5));
+      camera.lookAt(64, 24, -6);
+    } else if (scenicMode === 'bench') {
+      desiredCamPos.set(-6.5, 2.8, 25.5);
+      camera.position.lerp(desiredCamPos, Math.min(1, dt * 3.5));
+      camera.lookAt(4.0, 0.2, 48.0);
+    } else if (firstPerson) {
       camera.position.copy(camTarget);
       camera.lookAt(
         camTarget.x - Math.sin(camYaw) * 10,

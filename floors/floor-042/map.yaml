@@ -45,6 +45,15 @@ zones:
         position: [-32.0, 6.2, -32.0]
         target_yaw_deg: 62.0
 
+  - id: "sunwarm-homestead"
+    name_zh: "西南・Ducknight 的日暖田莊（玻璃溫室與露營鍋）"
+    name_en: "Ducknight's Sunwarm Homestead & Greenhouse"
+    type: "life_skill_farm"
+    center: [-16.0, 0.2, 24.0]
+    radius_m: 16.0
+    plots: 6
+    cooking_pot_position: [-10.0, 0.1, 25.5]
+
   - id: "emberglass-basin"
     name_zh: "城南・餘溫鏡湖與釣魚棧道"
     name_en: "Emberglass Basin & Fishing Pier"
@@ -94,3 +103,7 @@ npcs:
     name_zh: "餘溫鏡湖釣叟・老源"
     position: [7.2, 0.15, 32.5]
     zone: "emberglass-basin"
+  - id: "npc-f042-ducknight"
+    name_zh: "日暖田莊莊主・Ducknight"
+    position: [-14.0, 0.1, 22.0]
+    zone: "sunwarm-homestead"

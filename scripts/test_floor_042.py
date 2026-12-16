@@ -26,8 +26,10 @@ class Floor042IntegrityTests(unittest.TestCase):
             FLOOR_DIR / "npcs" / "karlos.md",
             FLOOR_DIR / "npcs" / "sana.md",
             FLOOR_DIR / "npcs" / "gen.md",
+            FLOOR_DIR / "npcs" / "ducknight.md",
             FLOOR_DIR / "quests" / "quest-f042-fractured-heliostat.md",
             FLOOR_DIR / "quests" / "quest-f042-broken-blade-reel.md",
+            FLOOR_DIR / "quests" / "quest-f042-ducknight-homestead.md",
         ]
         for path in expected:
             self.assertTrue(path.is_file(), f"Missing Floor 042 spec file: {path}")
@@ -43,7 +45,7 @@ class Floor042IntegrityTests(unittest.TestCase):
         self.assertEqual(errors, [], f"Floor 042 NPC YAML errors: {errors}")
 
     def test_demo_files_and_sky_preset(self) -> None:
-        for name in ("index.html", "main.js", "world-geometry.js", "entities.js", "combat.js", "fishing.js", "textures.js", "audio.js", "sky-preset.json"):
+        for name in ("index.html", "main.js", "world-geometry.js", "entities.js", "combat.js", "fishing.js", "farming.js", "textures.js", "audio.js", "sky-preset.json"):
             self.assertTrue((DEMO_DIR / name).is_file(), f"Missing Floor 042 demo file: {name}")
 
         preset = json.loads((DEMO_DIR / "sky-preset.json").read_text(encoding="utf-8"))

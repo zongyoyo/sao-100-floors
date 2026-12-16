@@ -177,4 +177,44 @@ export class SolglassAudio {
       this._tone({ freq: f, type: 'sine', dur: 0.55, gain: 0.22, delay: i * 0.09 });
     });
   }
+
+  playWatering() {
+    this._noise({ dur: 0.28, freq: 1850, q: 1.1, gain: 0.22 });
+    this._tone({ freq: 520, endFreq: 760, type: 'sine', dur: 0.14, gain: 0.14 });
+  }
+
+  playHarvest() {
+    [587.33, 739.99, 880].forEach((f, i) => {
+      this._tone({ freq: f, type: 'triangle', dur: 0.22, gain: 0.22, delay: i * 0.065 });
+    });
+  }
+
+  playCooking() {
+    this._noise({ dur: 0.45, freq: 950, q: 0.8, gain: 0.24 });
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      this._tone({ freq: f, type: 'sine', dur: 0.34, gain: 0.20, delay: 0.12 + i * 0.08 });
+    });
+  }
+
+  playDuckQuack() {
+    this._tone({ freq: 620, endFreq: 420, type: 'sawtooth', dur: 0.09, gain: 0.14 });
+    this._tone({ freq: 680, endFreq: 450, type: 'sawtooth', dur: 0.11, gain: 0.14, delay: 0.12 });
+  }
+
+  playWindChime() {
+    [783.99, 987.77, 1174.66, 1567.98, 1975.53].forEach((f, i) => {
+      this._tone({ freq: f, type: 'sine', dur: 0.9, gain: 0.16, delay: i * 0.11 });
+    });
+  }
+
+  playKilnTemper() {
+    this._noise({ dur: 0.55, freq: 2400, q: 1.5, gain: 0.30 });
+    this._tone({ freq: 1120, endFreq: 680, type: 'triangle', dur: 0.32, gain: 0.26, delay: 0.08 });
+    this._tone({ freq: 1680, endFreq: 1320, type: 'sine', dur: 0.45, gain: 0.22, delay: 0.16 });
+  }
+
+  playLeapImpact() {
+    this._tone({ freq: 110, endFreq: 38, type: 'sawtooth', dur: 0.45, gain: 0.38 });
+    this._noise({ dur: 0.35, freq: 420, q: 0.9, gain: 0.32 });
+  }
 }

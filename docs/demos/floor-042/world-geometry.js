@@ -8,6 +8,13 @@ import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 
 export const WORLD_CONFIG = {
   plazaRadius: 34,
+  sundialPos: new THREE.Vector3(0, 0.08, 0),
+  kilnForgePos: new THREE.Vector3(12.2, 0.05, -9.8),
+  homesteadCenter: new THREE.Vector3(-16.5, 0.12, 24.5),
+  cookingPotPos: new THREE.Vector3(-10.2, 0.1, 25.5),
+  benchPos: new THREE.Vector3(-2.4, 0.12, 30.8),
+  duckBuddyPos: new THREE.Vector3(-12.6, 0.1, 22.8),
+  bellOverlookPos: new THREE.Vector3(54.8, 1.0, 0),
   basinCenter: new THREE.Vector3(4, -0.9, 54),
   basinRadius: 24,
   pierPos: new THREE.Vector3(4, 0.18, 35.5),
@@ -134,6 +141,264 @@ export function buildSolglassWorld(scene, mats) {
   sundial.position.set(0, 0.05, 0);
   sundial.receiveShadow = true;
   root.add(sundial);
+
+  // Sculpted 3D Brass Sundial Gnomon at Plaza Center (interactive time-of-day dial!)
+  const sundialGroup = new THREE.Group();
+  const sdBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.45, 0.65, 12), mats.terraceStone);
+  sdBase.position.y = 0.36;
+  sdBase.castShadow = true;
+  const sdRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.09, 8, 24), mats.brassPolished);
+  sdRing.position.y = 1.45;
+  sdRing.rotation.x = Math.PI / 5;
+  const sdNeedle = new THREE.Mesh(new THREE.ConeGeometry(0.11, 2.3, 6), mats.brassPolished);
+  sdNeedle.position.set(0, 1.55, -0.15);
+  sdNeedle.rotation.x = -0.45;
+  const sdCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.24),
+    new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffa020, emissiveIntensity: 1.3 })
+  );
+  sdCore.position.y = 1.45;
+  sundialGroup.add(sdBase, sdRing, sdNeedle, sdCore);
+  root.add(sundialGroup);
+  colliders.push({ type: 'circle', x: 0, z: 0, r: 1.55 });
+
+  // Warm Hanging Amber Glass Lanterns under the Steel Dome
+  const lanternBulbMat = new THREE.MeshStandardMaterial({ color: 0xffcf70, emissive: 0xff9d2e, emissiveIntensity: 1.8 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const lx = Math.cos(a) * 19.5;
+    const lz = Math.sin(a) * 19.5;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 7.5, 6), mats.darkIron);
+    cord.position.set(lx, 17.5, lz);
+    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), lanternBulbMat);
+    lamp.position.set(lx, 13.6, lz);
+    root.add(cord, lamp);
+  }
+
+  // Pine-Smoke Inn (松煙旅棧) — Half-Timbered Act V Artisan Building (East-South Plaza)
+  const innGroup = new THREE.Group();
+  innGroup.position.set(20.5, 0, 12.5);
+  innGroup.rotation.y = -Math.PI * 0.25;
+  const innLower = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.0, 7.2), mats.terraceStone);
+  innLower.position.y = 2.0;
+  innLower.castShadow = true;
+  innLower.receiveShadow = true;
+  const innUpper = new THREE.Mesh(new THREE.BoxGeometry(9.8, 3.8, 7.8), mats.plasterWall);
+  innUpper.position.y = 5.9;
+  innUpper.castShadow = true;
+  const innRoof = new THREE.Mesh(new THREE.ConeGeometry(7.6, 3.8, 4), mats.terracottaRoof);
+  innRoof.position.y = 9.7;
+  innRoof.rotation.y = Math.PI / 4;
+  innRoof.castShadow = true;
+  const innWindowMat = new THREE.MeshStandardMaterial({ color: 0xffd584, emissive: 0xffa630, emissiveIntensity: 1.1 });
+  for (const wx of [-2.4, 0, 2.4]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 0.18), innWindowMat);
+    win.position.set(wx, 5.8, 3.92);
+    innGroup.add(win);
+  }
+  innGroup.add(innLower, innUpper, innRoof);
+  root.add(innGroup);
+  cameraObstructions.push(innLower, innUpper);
+  colliders.push({ type: 'circle', x: 20.5, z: 12.5, r: 5.8 });
+
+  // Stone Cooling Aqueduct & Live Mineral Waterfall (Kiln -> Emberglass Basin!)
+  const aqGroup = new THREE.Group();
+  const aqWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x5eead4,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.45,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.84,
+  });
+  for (let z = -4; z <= 31; z += 7) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.2, 1.6), mats.terraceStone);
+    pillar.position.set(14.6, 2.6, z);
+    pillar.castShadow = true;
+    aqGroup.add(pillar);
+    colliders.push({ type: 'circle', x: 14.6, z, r: 1.0 });
+  }
+  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 38), mats.terraceStone);
+  trough.position.set(14.6, 5.4, 14);
+  trough.castShadow = true;
+  const stream = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 37.5), aqWaterMat);
+  stream.position.set(14.6, 5.85, 14);
+  const waterfall = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.92, 6.9, 10, 1, true), aqWaterMat);
+  waterfall.position.set(14.6, 2.3, 33.2);
+  aqGroup.add(trough, stream, waterfall);
+  root.add(aqGroup);
+
+  // Ducknight's Sunwarm Homestead — Brass Glass Greenhouse, Windmill Pump, Cooking Pot & Rest Bench!
+  const farmGroup = new THREE.Group();
+  // Arched glass greenhouse ribs over plots (-22..-12, z: 21..28)
+  for (const gx of [-22.4, -17.1, -11.8]) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.14, 8, 24, Math.PI), mats.brassPolished);
+    rib.position.set(gx, 0.1, 24.5);
+    rib.rotation.y = Math.PI / 2;
+    farmGroup.add(rib);
+  }
+  const greenhouseRoof = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.55, 4.55, 10.8, 16, 1, true, 0, Math.PI),
+    mats.amberGlass
+  );
+  greenhouseRoof.rotation.z = Math.PI / 2;
+  greenhouseRoof.position.set(-17.1, 0.1, 24.5);
+  farmGroup.add(greenhouseRoof);
+
+  // Wooden Windmill Water Pump (spinning sails!)
+  const millTower = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.05, 5.8, 8), mats.pierOak);
+  millTower.position.set(-25.2, 3.0, 26.2);
+  millTower.castShadow = true;
+  farmGroup.add(millTower);
+  const millBlades = new THREE.Group();
+  millBlades.position.set(-25.2, 5.5, 26.9);
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 0.08), mats.plasterWall);
+    blade.position.y = 1.25;
+    const holder = new THREE.Group();
+    holder.rotation.z = (i / 4) * Math.PI * 2;
+    holder.add(blade);
+    millBlades.add(holder);
+  }
+  farmGroup.add(millBlades);
+  colliders.push({ type: 'circle', x: -25.2, z: 26.2, r: 1.3 });
+
+  // Red-Brick Camping Hearth & Steaming Cast-Iron Cooking Pot at WORLD_CONFIG.cookingPotPos
+  const potGroup = new THREE.Group();
+  potGroup.position.copy(WORLD_CONFIG.cookingPotPos);
+  const hearth = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.32, 0.72, 10), mats.rotundaBrick);
+  hearth.position.y = 0.36;
+  hearth.castShadow = true;
+  const fireEmber = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), mats.kilnGlow);
+  fireEmber.scale.set(1, 0.45, 1);
+  fireEmber.position.y = 0.72;
+  const castPot = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10, 0, Math.PI * 2, Math.PI * 0.32, Math.PI * 0.68), mats.darkIron);
+  castPot.position.y = 1.32;
+  castPot.castShadow = true;
+  const soupSurface = new THREE.Mesh(
+    new THREE.CircleGeometry(0.56, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.75 })
+  );
+  soupSurface.rotation.x = -Math.PI / 2;
+  soupSurface.position.y = 1.48;
+  const potLight = new THREE.PointLight(0xff9238, 10, 15);
+  potLight.position.y = 1.8;
+  potGroup.add(hearth, fireEmber, castPot, soupSurface, potLight);
+  farmGroup.add(potGroup);
+  colliders.push({ type: 'circle', x: WORLD_CONFIG.cookingPotPos.x, z: WORLD_CONFIG.cookingPotPos.z, r: 1.35 });
+
+  // Cozy Lakeside Rest Bench (sit & relax!)
+  const benchGroup = new THREE.Group();
+  benchGroup.position.copy(WORLD_CONFIG.benchPos);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 0.72), mats.pierOak);
+  seat.position.y = 0.52;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 0.12), mats.pierOak);
+  back.position.set(0, 0.86, -0.32);
+  benchGroup.add(seat, back);
+  farmGroup.add(benchGroup);
+  root.add(farmGroup);
+
+  // Cute 3D Duck Companion "暖羽 (Warmfeather)" near Ducknight + 2 Basin Swimming Ducks!
+  function buildDuck(scale = 1) {
+    const dg = new THREE.Group();
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.52 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+    const dBody = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), yellowMat);
+    dBody.scale.set(0.95, 0.82, 1.25);
+    dBody.position.y = 0.26;
+    dBody.castShadow = true;
+    const dHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), yellowMat);
+    dHead.position.set(0, 0.50, 0.20);
+    const dBeak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 6), beakMat);
+    dBeak.rotation.x = Math.PI / 2;
+    dBeak.position.set(0, 0.48, 0.38);
+    const lEye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), eyeMat);
+    lEye.position.set(-0.10, 0.54, 0.30);
+    const rEye = lEye.clone();
+    rEye.position.x = 0.10;
+    const lWing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.26), yellowMat);
+    lWing.position.set(-0.24, 0.30, 0);
+    const rWing = lWing.clone();
+    rWing.position.x = 0.24;
+    dg.add(dBody, dHead, dBeak, lEye, rEye, lWing, rWing);
+    dg.scale.setScalar(scale);
+    dg.userData = { lWing, rWing, happyTimer: 0 };
+    return dg;
+  }
+
+  const duckBuddy = buildDuck(1.12);
+  duckBuddy.position.copy(WORLD_CONFIG.duckBuddyPos);
+  root.add(duckBuddy);
+
+  const swimDucks = [buildDuck(0.95), buildDuck(0.88)];
+  swimDucks.forEach((d) => root.add(d));
+
+  // Lush Living Trees (InstancedMesh: Cypress & Golden Olive Trees around Basin, Homestead & Slopes!)
+  const treeCoords = [];
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2;
+    const ringR = 37 + (i % 3) * 8.5;
+    const tx = Math.cos(a) * ringR;
+    const tz = Math.sin(a) * ringR;
+    // Keep clear of north corridor, east cantilever, basin interior & terrace mirror pads
+    if (tz < -36 && Math.abs(tx) < 16) continue;
+    if (tx > 28 && Math.abs(tz) < 12) continue;
+    if (Math.hypot(tx - WORLD_CONFIG.basinCenter.x, tz - WORLD_CONFIG.basinCenter.z) < WORLD_CONFIG.basinRadius + 2.5) continue;
+    if (tx < -12 && tx > -28 && tz > 16 && tz < 32) continue;
+    treeCoords.push([tx, getGroundHeight(tx, tz), tz, 0.85 + (i % 4) * 0.22]);
+  }
+  const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.38, 3.2, 7), mats.pierOak, treeCoords.length);
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x4d7c4a, roughness: 0.84 });
+  const canopyInst = new THREE.InstancedMesh(new THREE.ConeGeometry(1.75, 5.2, 8), foliageMat, treeCoords.length);
+  const tDummy = new THREE.Object3D();
+  treeCoords.forEach(([tx, ty, tz, sc], idx) => {
+    tDummy.position.set(tx, ty + 1.5 * sc, tz);
+    tDummy.scale.setScalar(sc);
+    tDummy.updateMatrix();
+    trunkInst.setMatrixAt(idx, tDummy.matrix);
+    tDummy.position.set(tx, ty + 4.4 * sc, tz);
+    tDummy.updateMatrix();
+    canopyInst.setMatrixAt(idx, tDummy.matrix);
+  });
+  trunkInst.castShadow = true;
+  canopyInst.castShadow = true;
+  root.add(trunkInst, canopyInst);
+
+  // Swaying Shoreline Reeds & Wildflowers around Emberglass Basin (InstancedMesh!)
+  const reedCount = 84;
+  const reedInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.03, 0.06, 1.45, 5),
+    new THREE.MeshStandardMaterial({ color: 0x6c9a55, roughness: 0.85 }),
+    reedCount
+  );
+  for (let i = 0; i < reedCount; i++) {
+    const a = (i / reedCount) * Math.PI * 2;
+    const rr = WORLD_CONFIG.basinRadius + 0.4 + (i % 3) * 0.9;
+    const rx = WORLD_CONFIG.basinCenter.x + Math.cos(a) * rr;
+    const rz = WORLD_CONFIG.basinCenter.z + Math.sin(a) * rr;
+    if (rz < 39 && Math.abs(rx - 4) < 4.5) continue;
+    tDummy.position.set(rx, -0.35, rz);
+    tDummy.scale.set(1, 0.75 + (i % 4) * 0.2, 1);
+    tDummy.rotation.set(0.08, a, 0.06);
+    tDummy.updateMatrix();
+    reedInst.setMatrixAt(i, tDummy.matrix);
+  }
+  root.add(reedInst);
+
+  // Soaring Birds Gliding across the Amber Sky & Cloud Sea!
+  const birds = [];
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x2c241c, side: THREE.DoubleSide });
+  for (let i = 0; i < 7; i++) {
+    const bg = new THREE.Group();
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.22), birdMat);
+    lw.position.x = -0.32;
+    const rw = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.22), birdMat);
+    rw.position.x = 0.32;
+    bg.add(lw, rw);
+    root.add(bg);
+    birds.push({ group: bg, lw, rw, angle: (i / 7) * Math.PI * 2, rad: 34 + (i % 3) * 14, y: 26 + (i % 3) * 5, speed: 0.28 + i * 0.03 });
+  }
 
   // 3. 35% Steel Castle Visibility: Riveted Steel Ribbed Amber-Glass Market Dome
   const domeGroup = new THREE.Group();
@@ -489,6 +754,14 @@ export function buildSolglassWorld(scene, mats) {
   const endRail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.2, 8.2), mats.darkIron);
   endRail.position.set(57.9, 1.6, 0);
   bridgeGroup.add(endRail);
+
+  // High-Altitude Brass Cloud-Sea Wind-Bell at East Cantilever Overlook (interactive landmark!)
+  const bellArch = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.14, 8, 20, Math.PI), mats.brassPolished);
+  bellArch.position.set(55.4, 1.9, 0);
+  bellArch.rotation.y = Math.PI / 2;
+  const bellBody = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.95, 12), mats.brassPolished);
+  bellBody.position.set(55.4, 2.7, 0);
+  bridgeGroup.add(bellArch, bellBody);
   root.add(bridgeGroup);
 
   // Drifting sea of clouds below the eastern rim
@@ -688,6 +961,7 @@ export function buildSolglassWorld(scene, mats) {
   root.add(motes);
 
   let gateOpenProgress = 0;
+  let bellSwingTimer = 0;
 
   return {
     root,
@@ -702,6 +976,13 @@ export function buildSolglassWorld(scene, mats) {
     pierLanternMat,
     pierLight,
     exitPortalMat,
+    duckBuddy,
+    ringCantileverBell() {
+      bellSwingTimer = 3.2;
+    },
+    triggerDuckHappy() {
+      duckBuddy.userData.happyTimer = 2.6;
+    },
     setGateUnlocked(open) {
       this._gateTarget = open ? 1 : 0;
     },
@@ -712,6 +993,54 @@ export function buildSolglassWorld(scene, mats) {
     update(dt, t, { bossPhase = 0, bossDefeated = false, rareFishCaught = false } = {}) {
       waterMat.uniforms.uTime.value = t;
       prism.rotation.y = t * 0.8;
+      sdCore.rotation.y = -t * 1.1;
+      millBlades.rotation.z -= dt * 1.15;
+      waterfall.material.emissiveIntensity = 0.35 + Math.sin(t * 7.0) * 0.12;
+
+      // Bell swing animation
+      if (bellSwingTimer > 0) {
+        bellSwingTimer = Math.max(0, bellSwingTimer - dt);
+        bellBody.rotation.z = Math.sin(t * 14) * 0.35 * (bellSwingTimer / 3.2);
+      } else {
+        bellBody.rotation.z = Math.sin(t * 1.8) * 0.04;
+      }
+
+      // Animate Ducknight's buddy "暖羽" (waddles & flaps happily when fed!)
+      if (duckBuddy.userData.happyTimer > 0) {
+        duckBuddy.userData.happyTimer = Math.max(0, duckBuddy.userData.happyTimer - dt);
+        duckBuddy.rotation.y += dt * 7.5;
+        duckBuddy.position.y = WORLD_CONFIG.duckBuddyPos.y + Math.abs(Math.sin(t * 14)) * 0.35;
+        duckBuddy.userData.lWing.rotation.z = Math.sin(t * 24) * 0.8;
+        duckBuddy.userData.rWing.rotation.z = -Math.sin(t * 24) * 0.8;
+      } else {
+        const orbit = t * 0.55;
+        duckBuddy.position.set(
+          WORLD_CONFIG.duckBuddyPos.x + Math.cos(orbit) * 1.1,
+          WORLD_CONFIG.duckBuddyPos.y + Math.abs(Math.sin(t * 5)) * 0.04,
+          WORLD_CONFIG.duckBuddyPos.z + Math.sin(orbit) * 1.1
+        );
+        duckBuddy.rotation.y = -orbit;
+        duckBuddy.userData.lWing.rotation.z = 0;
+        duckBuddy.userData.rWing.rotation.z = 0;
+      }
+
+      // Swimming basin ducks
+      swimDucks.forEach((d, idx) => {
+        const a = t * (0.24 + idx * 0.08) + idx * 2.4;
+        const r = 8.5 + idx * 4.0;
+        d.position.set(WORLD_CONFIG.basinCenter.x + Math.cos(a) * r, -0.92 + Math.sin(t * 3 + idx) * 0.03, WORLD_CONFIG.basinCenter.z + Math.sin(a) * r);
+        d.rotation.y = -a;
+      });
+
+      // Soaring birds
+      for (const b of birds) {
+        b.angle += b.speed * dt * (bellSwingTimer > 0 ? 1.8 : 1.0);
+        b.group.position.set(Math.cos(b.angle) * b.rad + 14, b.y + Math.sin(t * 1.4 + b.angle) * 1.5, Math.sin(b.angle) * b.rad);
+        b.group.rotation.y = -b.angle;
+        const flap = Math.sin(t * 7.5 + b.angle * 3) * 0.45;
+        b.lw.rotation.z = flap;
+        b.rw.rotation.z = -flap;
+      }
 
       // Animate swimming fish
       for (const f of swimmingFish) {

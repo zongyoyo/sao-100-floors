@@ -180,7 +180,7 @@ export const NPC_DATA = [
   {
     id: 'karlos',
     nameZh: '舊窯首席吹玻師・卡洛斯',
-    role: '系統 AI NPC',
+    role: '系統 AI NPC / 舊窯淬火',
     pos: new THREE.Vector3(11.6, 0, -6.5),
     coatColor: 0x6b3f24,
     accentColor: 0xe6a14c,
@@ -204,41 +204,73 @@ export const NPC_DATA = [
     accentColor: 0xd8b87e,
     hairColor: 0x8f8e8c,
   },
+  {
+    id: 'ducknight',
+    nameZh: '日暖田莊莊主・Ducknight',
+    role: 'Lv. 52 玩家 / 農家樂與料理達人',
+    pos: new THREE.Vector3(-13.8, 0.1, 21.8),
+    coatColor: 0x1f5f68,
+    accentColor: 0xfacc15,
+    hairColor: 0x3d2a1d,
+  },
 ];
 
 export function createNpcActors(scene) {
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xefd0b4, roughness: 0.72 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a1f18, roughness: 0.85 });
+  const linenMat = new THREE.MeshStandardMaterial({ color: 0xf0e4cf, roughness: 0.82 });
 
   return NPC_DATA.map((cfg) => {
     const group = new THREE.Group();
     group.position.copy(cfg.pos);
 
-    const coatMat = new THREE.MeshStandardMaterial({ color: cfg.coatColor, roughness: 0.72 });
-    const accMat = new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.38, metalness: 0.45 });
+    const coatMat = new THREE.MeshStandardMaterial({ color: cfg.coatColor, roughness: 0.68 });
+    const accMat = new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.34, metalness: 0.5 });
     const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor, roughness: 0.75 });
 
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.15, 10), coatMat);
-    body.position.y = 0.85;
-    body.castShadow = true;
-    group.add(body);
+    // Articulated humanoid legs & boots
+    for (const lx of [-0.12, 0.12]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.82, 0.15), bootMat);
+      leg.position.set(lx, 0.41, 0);
+      leg.castShadow = true;
+      group.add(leg);
+    }
 
-    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.36), accMat);
-    sash.position.y = 1.15;
+    // Sculpted upper torso + apron/cloak + shoulder pads
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.28), cfg.id === 'ducknight' ? linenMat : coatMat);
+    torso.position.y = 1.12;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.82, 0.08), coatMat);
+    cloak.position.set(0, 0.96, -0.17);
+    cloak.rotation.x = 0.08;
+    cloak.castShadow = true;
+    group.add(cloak);
+
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.12, 0.31), accMat);
+    sash.position.y = 0.88;
     group.add(sash);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), skinMat);
-    head.position.y = 1.62;
+    const lArm = makeLimb(0.13, 0.56, 0.13, coatMat, true);
+    lArm.position.set(-0.30, 1.38, 0);
+    const rArm = makeLimb(0.13, 0.56, 0.13, coatMat, true);
+    rArm.position.set(0.30, 1.38, 0);
+    group.add(lArm, rArm);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), skinMat);
+    head.position.y = 1.60;
     head.castShadow = true;
     group.add(head);
 
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
-    hair.position.y = 1.64;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    hair.position.y = 1.62;
     group.add(hair);
 
-    // Extra iconic prop per NPC (Karlos blowpipe, Sana rapier, Gen fishing rod + straw hat)
+    // Iconic signature props per NPC
     if (cfg.id === 'gen') {
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.05, 14), accMat);
-      brim.position.y = 1.78;
+      brim.position.y = 1.76;
       group.add(brim);
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.028, 3.2, 6), accMat);
       rod.position.set(0.36, 1.6, 0.75);
@@ -254,14 +286,28 @@ export function createNpcActors(scene) {
       rapier.position.set(-0.32, 0.92, 0.12);
       rapier.rotation.x = 0.55;
       group.add(rapier);
+    } else if (cfg.id === 'ducknight') {
+      // Wide-brim straw farmer hat + signature yellow-white duck feather + copper watering can!
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xe6c373, roughness: 0.85 });
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 16), hatMat);
+      hatBrim.position.y = 1.74;
+      const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.16, 12), hatMat);
+      hatCrown.position.y = 1.83;
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.34, 5), accMat);
+      feather.position.set(0.22, 1.94, 0.04);
+      feather.rotation.z = -0.45;
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.24, 10), accMat);
+      can.position.set(0.36, 0.78, 0.12);
+      group.add(hatBrim, hatCrown, feather, can);
     }
 
     // Floating SAO Quest Marker Diamond
+    const markerColor = cfg.id === 'ducknight' ? 0x4ade80 : (cfg.id === 'gen' ? 0x38bdf8 : 0xfbbf24);
     const marker = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.16),
-      new THREE.MeshBasicMaterial({ color: cfg.id === 'gen' ? 0x38bdf8 : 0xfbbf24 })
+      new THREE.MeshBasicMaterial({ color: markerColor })
     );
-    marker.position.y = 2.25;
+    marker.position.y = 2.28;
     group.add(marker);
 
     scene.add(group);
@@ -272,8 +318,10 @@ export function createNpcActors(scene) {
       marker,
       update(dt, t, playerPos, inBossMode = false) {
         marker.rotation.y = t * 1.9;
-        marker.position.y = 2.22 + Math.sin(t * 3.0) * 0.07;
+        marker.position.y = 2.25 + Math.sin(t * 3.0) * 0.07;
         marker.visible = !(cfg.id === 'sana' && inBossMode);
+        lArm.rotation.x = Math.sin(t * 1.6 + cfg.pos.x) * 0.08;
+        rArm.rotation.x = -Math.sin(t * 1.6 + cfg.pos.x) * 0.08;
         if (!inBossMode || cfg.id !== 'sana') {
           const dist = group.position.distanceTo(playerPos);
           if (dist < 10) {
@@ -354,6 +402,15 @@ export function createHelioklausBoss(scene, arenaCenter) {
     torso.add(pipe);
   }
 
+  // Interlocking Spinning Brass Clockwork Gears on Back & Shoulders
+  const gears = [];
+  for (const [gx, gy, gz, rad] of [[0, 1.35, -1.45, 0.85], [-0.95, 1.8, -1.25, 0.55], [0.95, 1.8, -1.25, 0.55]]) {
+    const gear = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.11, 6, 12), brassMat);
+    gear.position.set(gx, gy, gz);
+    torso.add(gear);
+    gears.push(gear);
+  }
+
   // Left Arm + 3.2m Polished Brass Mirror Shield (shed in Phase 3)
   const leftArm = new THREE.Group();
   leftArm.position.set(-1.82, 1.85, 0);
@@ -411,6 +468,29 @@ export function createHelioklausBoss(scene, arenaCenter) {
   telegraphRing.position.y = 0.08;
   root.add(telegraphRing);
 
+  // Expanding 3D Steam Nova Ring (Four-Vent Steam Nova VFX)
+  const steamNovaMat = new THREE.MeshBasicMaterial({ color: 0xe2f2ff, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false });
+  const steamNovaRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 2.4, 32), steamNovaMat);
+  steamNovaRing.rotation.x = -Math.PI / 2;
+  steamNovaRing.position.y = 0.45;
+  root.add(steamNovaRing);
+
+  // 5 Centrifugal Slag Barrage Projectiles + Ground Warning Rings
+  const slagMeteors = [];
+  const slagMat = new THREE.MeshStandardMaterial({ color: 0xff6b24, emissive: 0xff4500, emissiveIntensity: 2.2, roughness: 0.4 });
+  for (let i = 0; i < 5; i++) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55), slagMat);
+    rock.visible = false;
+    const warn = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 2.6, 20),
+      new THREE.MeshBasicMaterial({ color: 0xff3b1f, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false })
+    );
+    warn.rotation.x = -Math.PI / 2;
+    warn.visible = false;
+    scene.add(rock, warn);
+    slagMeteors.push({ rock, warn, target: new THREE.Vector3(), start: new THREE.Vector3(), active: false });
+  }
+
   // Polygon Shatter Pool (110 triangular crystals for canon SAO victory burst!)
   const shatterGroup = new THREE.Group();
   shatterGroup.visible = false;
@@ -452,6 +532,10 @@ export function createHelioklausBoss(scene, arenaCenter) {
     focusBeam,
     telegraphRing,
     telegraphMat,
+    steamNovaRing,
+    steamNovaMat,
+    slagMeteors,
+    gears,
     shatterGroup,
     shards,
     triggerShatter() {

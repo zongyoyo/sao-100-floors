@@ -29,6 +29,11 @@ export class BossCombatEngine {
     this.playerMaxSp = 100;
     this.playerSp = 100;
     this.crystals = 3;
+    this.buffs = { maxHpBonus: 0, spRegenBonus: 0, dmgBonus: 0, dodgeDiscount: 0, kilnTempered: false };
+    this.parryStreak = 0;
+    this.leapStart = new THREE.Vector3();
+    this.leapEnd = new THREE.Vector3();
+    this.steamNovaAnim = 0;
 
     // Player action timers
     this.attackTimer = 0;
@@ -57,14 +62,29 @@ export class BossCombatEngine {
     this.walkPhase = 0;
   }
 
+  applyFoodBuff(buff) {
+    this.buffs.maxHpBonus = Math.max(this.buffs.maxHpBonus, buff.maxHpBonus || 0);
+    this.buffs.spRegenBonus = Math.max(this.buffs.spRegenBonus, buff.spRegenBonus || 0);
+    this.buffs.dmgBonus = Math.max(this.buffs.dmgBonus, buff.dmgBonus || 0);
+    this.buffs.dodgeDiscount = Math.max(this.buffs.dodgeDiscount, buff.dodgeDiscount || 0);
+    this.playerMaxHp = 1000 + this.buffs.maxHpBonus;
+    this.playerHp = this.playerMaxHp;
+  }
+
+  applyKilnTemper() {
+    this.buffs.kilnTempered = true;
+  }
+
   enterArena(playerPos) {
     if (this.active || this.defeated) return;
     this.active = true;
     this.hp = this.maxHp;
     this.phase = 1;
+    this.playerMaxHp = 1000 + this.buffs.maxHpBonus;
     this.playerHp = this.playerMaxHp;
     this.playerSp = this.playerMaxSp;
     this.crystals = 3;
+    this.parryStreak = 0;
     this.bossState = 'chase';
     this.bossTimer = 1.6;
     this.bossShielded = false;
@@ -72,11 +92,30 @@ export class BossCombatEngine {
     this.switchActiveTimer = 0;
     this.switchCooldown = 0;
     this.boss.resetVisuals(WORLD_CONFIG.arenaCenter);
+    for (const sm of this.boss.slagMeteors) { sm.rock.visible = false; sm.warn.visible = false; sm.active = false; }
 
     // Move Sana into Boss Arena for Switch! support
     this.sana.group.position.set(playerPos.x - 4.5, 0, Math.min(-86, playerPos.z - 2));
     this.audio.playZone('boss');
     this.onPhaseBanner('PHASE I — 窯心鑄衛・赫利奧克勞斯', '精準彈反 [Q] 鐵鉗橫掃，或喊 Switch! [R] 交由紗奈拉走仇恨');
+  }
+
+  _armSlagBarrage(targetPos) {
+    const bossPos = this.boss.root.position;
+    this.boss.slagMeteors.forEach((sm, idx) => {
+      const a = (idx / this.boss.slagMeteors.length) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = idx === 0 ? 0.5 : 4.2 + Math.random() * 4.5;
+      const tx = THREE.MathUtils.clamp(targetPos.x + Math.cos(a) * dist, -26, 26);
+      const tz = THREE.MathUtils.clamp(targetPos.z + Math.sin(a) * dist, WORLD_CONFIG.arenaCenter.z - 26, WORLD_CONFIG.arenaCenter.z + 26);
+      sm.start.set(bossPos.x, 4.2, bossPos.z);
+      sm.target.set(tx, 0.35, tz);
+      sm.rock.position.copy(sm.start);
+      sm.rock.visible = true;
+      sm.warn.position.set(tx, 0.08, tz);
+      sm.warn.visible = true;
+      sm.active = true;
+    });
+    this.onToast('🔥 赫利奧克勞斯啟動「熔渣火雨」！閃開地面 5 個預警紅圈！');
   }
 
   resetFight(playerPos) {
@@ -121,8 +160,9 @@ export class BossCombatEngine {
   }
 
   triggerDodge(moveDir) {
-    if (!this.active || this.dodgeTimer > 0 || this.playerSp < 18) return false;
-    this.playerSp -= 18;
+    const cost = Math.round(18 * (1 - (this.buffs.dodgeDiscount || 0)));
+    if (!this.active || this.dodgeTimer > 0 || this.playerSp < cost) return false;
+    this.playerSp -= cost;
     this.dodgeTimer = 0.34;
     this.dodgeDir.copy(moveDir.lengthSq() > 0.01 ? moveDir : new THREE.Vector3(0, 0, 1)).normalize();
     return true;
@@ -239,20 +279,29 @@ export class BossCombatEngine {
       return;
     }
     if (this.parryTimer > 0) {
-      // JUST PARRY!
+      // JUST PARRY! (2 consecutive parries in Phase 3 trigger Overheat Counter 3.2s stagger!)
       this.parryTimer = 0;
       this.playerSp = Math.min(this.playerMaxSp, this.playerSp + 35);
+      this.parryStreak += 1;
+      const overload = this.phase === 3 && this.parryStreak >= 2;
+      if (overload) this.parryStreak = 0;
       this.bossState = 'stagger';
-      this.staggerTimer = 2.4;
-      this.bossTimer = 2.4;
+      this.staggerTimer = overload ? 3.4 : 2.4;
+      this.bossTimer = this.staggerTimer;
       this.boss.telegraphMat.opacity = 0;
       this.boss.focusBeam.material.opacity = 0;
-      this.hitstopTimer = 0.065;
-      this.screenShake = 0.38;
+      this.hitstopTimer = overload ? 0.08 : 0.065;
+      this.screenShake = overload ? 0.5 : 0.38;
       this.audio.playParry();
-      this.onToast('✨ JUST PARRY 精準彈反！赫利奧克勞斯失衡 2.4 秒，立刻反擊！');
+      if (overload) {
+        this.damageBoss(260, true);
+        this.onPhaseBanner('🔥 過載反制 OVERHEAT COUNTER！', '雙鉗連彈過載停機 3.4 秒！立刻接劍技斬擊！', 3.0);
+      } else {
+        this.onToast('✨ JUST PARRY 精準彈反！赫利奧克勞斯失衡 2.4 秒，立刻反擊！');
+      }
       return;
     }
+    this.parryStreak = 0;
 
     this.playerHp = Math.max(0, this.playerHp - dmg);
     this.screenShake = 0.3;
@@ -277,8 +326,22 @@ export class BossCombatEngine {
     }
     this.screenShake = Math.max(0, this.screenShake - dt * 1.4);
 
-    // Regen SP & decay cooldowns
-    this.playerSp = Math.min(this.playerMaxSp, this.playerSp + dt * 14);
+    // Spin Boss clockwork gears faster per phase!
+    const gearSpd = this.phase === 3 ? 4.8 : (this.phase === 2 ? 2.6 : 1.1);
+    this.boss.gears.forEach((g, idx) => { g.rotation.z += dt * gearSpd * (idx % 2 === 0 ? 1 : -1.4); });
+
+    // Expanding Steam Nova visual decay
+    if (this.steamNovaAnim > 0) {
+      this.steamNovaAnim = Math.max(0, this.steamNovaAnim - dt);
+      const p = 1 - this.steamNovaAnim / 0.55;
+      this.boss.steamNovaRing.scale.setScalar(1 + p * 3.8);
+      this.boss.steamNovaMat.opacity = (1 - p) * 0.72;
+    } else {
+      this.boss.steamNovaMat.opacity = 0;
+    }
+
+    // Regen SP & decay cooldowns (includes food buff bonus!)
+    this.playerSp = Math.min(this.playerMaxSp, this.playerSp + dt * (14 + (this.buffs.spRegenBonus || 0)));
     this.skillCooldown = Math.max(0, this.skillCooldown - dt);
     this.parryTimer = Math.max(0, this.parryTimer - dt);
     this.parryCooldown = Math.max(0, this.parryCooldown - dt);
@@ -305,7 +368,8 @@ export class BossCombatEngine {
         const dot = dist > 0.01 ? forward.dot(toBoss.clone().normalize()) : 1;
         const range = this.attackKind === 'skill' ? 5.8 : 4.6;
         if (dist <= range && dot > 0.15) {
-          const base = this.attackKind === 'skill' ? 320 : 125;
+          const mult = 1 + (this.buffs.dmgBonus || 0) + (this.buffs.kilnTempered ? 0.15 : 0);
+          const base = (this.attackKind === 'skill' ? 320 : 125) * mult;
           // Bonus backstab on rear cooling pipes!
           const bossFwd = new THREE.Vector3(Math.sin(this.boss.root.rotation.y), 0, Math.cos(this.boss.root.rotation.y));
           const isBack = bossFwd.dot(toBoss.clone().normalize()) > 0.35;
@@ -372,11 +436,23 @@ export class BossCombatEngine {
       }
 
       if (this.bossTimer <= 0 || dist < 5.6) {
-        // Choose move per phase
-        if (this.phase === 2 && Math.random() < 0.52) {
+        const roll = Math.random();
+        if (this.phase === 2 && roll < 0.38) {
           this.bossMove = 'solar_sweep';
-          this.bossTimer = 1.05; // 1.05s optical heat telegraph!
-        } else if (this.phase === 3 && Math.random() < 0.5) {
+          this.bossTimer = 1.05;
+        } else if (this.phase >= 2 && roll < 0.60) {
+          this.bossMove = 'slag_barrage';
+          this.bossTimer = 1.05;
+          this._armSlagBarrage(targetPos);
+        } else if (this.phase >= 2 && dist < 8.5 && roll < 0.78) {
+          this.bossMove = 'steam_nova';
+          this.bossTimer = 0.95;
+        } else if (this.phase === 3 && roll < 0.88) {
+          this.bossMove = 'leap_cleave';
+          this.bossTimer = 1.05;
+          this.leapStart.copy(bossPos);
+          this.leapEnd.copy(targetPos);
+        } else if (this.phase === 3) {
           this.bossMove = 'triple_thrust';
           this.bossTimer = 0.85;
         } else if (dist < 6.8) {
@@ -393,23 +469,76 @@ export class BossCombatEngine {
     } else if (this.bossState === 'telegraph') {
       this.boss.root.rotation.y = THREE.MathUtils.lerp(this.boss.root.rotation.y, desiredYaw, dt * 3.5);
       this.boss.telegraphMat.opacity = 0.45 + Math.sin(performance.now() * 0.025) * 0.25;
-      this.boss.telegraphRing.scale.setScalar(this.bossMove === 'slam' ? 1.15 : 0.82);
+      this.boss.telegraphRing.scale.setScalar(this.bossMove === 'steam_nova' ? 1.25 : (this.bossMove === 'slam' ? 1.15 : 0.82));
 
       if (this.bossMove === 'cleave' || this.bossMove === 'triple_thrust') {
         this.boss.rightArm.rotation.set(-1.75, -0.45, 0.3);
         if (this.bossMove === 'triple_thrust') this.boss.leftArm.rotation.set(-1.55, 0.35, -0.2);
-      } else if (this.bossMove === 'slam') {
+      } else if (this.bossMove === 'slam' || this.bossMove === 'leap_cleave') {
         this.boss.rightArm.rotation.set(-2.6, 0, 0);
         this.boss.leftArm.rotation.set(-2.3, 0, 0);
+        if (this.bossMove === 'leap_cleave') this.boss.pelvis.position.y = 1.65;
       } else if (this.bossMove === 'solar_sweep') {
         this.boss.lensMat.emissiveIntensity = 4.2;
         this.boss.focusBeam.material.opacity = 0.22;
+      } else if (this.bossMove === 'steam_nova') {
+        this.boss.pipeMat.emissive.setHex(0xff5500);
+        this.boss.pipeMat.emissiveIntensity = 2.8;
       }
 
       if (this.bossTimer <= 0) {
-        this.bossState = this.bossMove === 'solar_sweep' ? 'beam_sweep' : 'strike';
-        this.bossTimer = this.bossMove === 'solar_sweep' ? 1.8 : 0.42;
+        this.boss.pelvis.position.y = 2.15;
+        if (this.bossMove === 'solar_sweep') {
+          this.bossState = 'beam_sweep';
+          this.bossTimer = 1.8;
+        } else if (this.bossMove === 'slag_barrage') {
+          this.bossState = 'slag_drop';
+          this.bossTimer = 0.72;
+        } else if (this.bossMove === 'leap_cleave') {
+          this.bossState = 'leap_air';
+          this.bossTimer = 0.65;
+        } else {
+          this.bossState = 'strike';
+          this.bossTimer = 0.42;
+        }
         this.boss.telegraphMat.opacity = 0;
+      }
+    } else if (this.bossState === 'slag_drop') {
+      const p = 1 - Math.max(0, this.bossTimer / 0.72);
+      for (const sm of this.boss.slagMeteors) {
+        if (!sm.active) continue;
+        sm.rock.position.lerpVectors(sm.start, sm.target, p);
+        sm.rock.position.y += Math.sin(p * Math.PI) * 9.5;
+        sm.rock.rotation.x += dt * 7;
+      }
+      if (this.bossTimer <= 0) {
+        this.audio.playLeapImpact();
+        this.screenShake = 0.32;
+        let hit = false;
+        for (const sm of this.boss.slagMeteors) {
+          if (sm.active && Math.hypot(playerPos.x - sm.target.x, playerPos.z - sm.target.z) < 2.7) hit = true;
+          sm.rock.visible = false;
+          sm.warn.visible = false;
+          sm.active = false;
+        }
+        if (hit && this.switchActiveTimer <= 0) this._damagePlayer(165);
+        this.bossState = 'recover';
+        this.bossTimer = 1.1;
+      }
+    } else if (this.bossState === 'leap_air') {
+      const p = 1 - Math.max(0, this.bossTimer / 0.65);
+      bossPos.lerpVectors(this.leapStart, this.leapEnd, p);
+      bossPos.y = Math.sin(p * Math.PI) * 6.5;
+      if (this.bossTimer <= 0) {
+        bossPos.y = 0;
+        this.audio.playLeapImpact();
+        this.screenShake = 0.45;
+        this.steamNovaAnim = 0.55;
+        if (Math.hypot(playerPos.x - bossPos.x, playerPos.z - bossPos.z) < 7.2 && this.switchActiveTimer <= 0) {
+          this._damagePlayer(225);
+        }
+        this.bossState = 'recover';
+        this.bossTimer = 1.6; // Generous back-core punish window!
       }
     } else if (this.bossState === 'strike') {
       this.boss.rightArm.rotation.set(0.55, 0.65, 0);
@@ -418,13 +547,22 @@ export class BossCombatEngine {
       if (!this.bossHitApplied && this.bossTimer < 0.28) {
         this.bossHitApplied = true;
         const pDist = Math.hypot(playerPos.x - bossPos.x, playerPos.z - bossPos.z);
-        const reach = this.bossMove === 'slam' ? 8.0 : 6.2;
-        if (pDist < reach && this.switchActiveTimer <= 0) {
-          const dmg = this.bossMove === 'slam' ? 210 : (this.bossMove === 'triple_thrust' ? 185 : 155);
-          this._damagePlayer(dmg);
-        } else if (this.bossMove === 'slam') {
-          this.screenShake = 0.24;
-          this.audio.playHit(true);
+        if (this.bossMove === 'steam_nova') {
+          this.steamNovaAnim = 0.55;
+          this.boss.pipeMat.emissive.setHex(0x000000);
+          this.boss.pipeMat.emissiveIntensity = 0;
+          this.audio.playSteamBurst();
+          this.screenShake = 0.32;
+          if (pDist < 9.0 && this.switchActiveTimer <= 0) this._damagePlayer(160);
+        } else {
+          const reach = this.bossMove === 'slam' ? 8.0 : 6.2;
+          if (pDist < reach && this.switchActiveTimer <= 0) {
+            const dmg = this.bossMove === 'slam' ? 210 : (this.bossMove === 'triple_thrust' ? 185 : 155);
+            this._damagePlayer(dmg);
+          } else if (this.bossMove === 'slam') {
+            this.screenShake = 0.24;
+            this.audio.playHit(true);
+          }
         }
       }
       if (this.bossTimer <= 0) {
