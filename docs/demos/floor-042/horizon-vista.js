@@ -378,23 +378,51 @@ export function buildHorizonVista(root, mats) {
     cloudBanks.push({ mesh, speed: isEastSea ? 2.2 + (i % 3) * 0.8 : 1.1, isEastSea });
   }
 
-  // 7. Distant Crepuscular Golden Sun-Shafts slanting over the Golden Valley & Eastern Abyss!
-  const godRayMat = new THREE.MeshBasicMaterial({
-    color: 0xffdf96,
+  // 7. Distant Crepuscular Golden Sun-Shafts (Fresnel edge-faded silky volumetric rays!)
+  const godRayMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.085,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xffdf96) },
+      uOpacity: { value: 0.14 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalV = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main() {
+        float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 2.2);
+        float vertFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+        float a = edge * vertFade * uOpacity;
+        if (a < 0.002) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
   });
   const godRays = [];
   for (const [gx, gy, gz, rad] of [
-    [-108, 44, 18, 16],
-    [-86, 48, -56, 18],
-    [138, 38, -28, 22],
-    [146, 36, 42, 20],
+    [-108, 44, 18, 18],
+    [-86, 48, -56, 20],
+    [138, 38, -28, 26],
+    [146, 36, 42, 24],
   ]) {
-    const ray = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.45, rad * 1.15, 115, 14, 1, true), godRayMat);
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.45, rad * 1.15, 118, 20, 1, true), godRayMat);
     ray.position.set(gx, gy, gz);
     ray.rotation.set(0.12, 0, -0.34);
     vista.add(ray);
@@ -404,7 +432,7 @@ export function buildHorizonVista(root, mats) {
   return {
     update(dt, t, sunHeightFactor = 0.7) {
       cloudMat.uniforms.uTime.value = t;
-      godRayMat.opacity = THREE.MathUtils.clamp(sunHeightFactor * 0.11, 0.015, 0.11);
+      godRayMat.uniforms.uOpacity.value = THREE.MathUtils.clamp(sunHeightFactor * 0.18, 0.02, 0.18);
 
       for (const wm of distantWindmills) {
         wm.sails.rotation.z -= dt * 0.72;
