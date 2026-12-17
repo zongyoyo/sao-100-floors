@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { buildGoldenPaddiesAndFoliage } from './paddies-and-foliage.js';
+import { buildHorizonVista } from './horizon-vista.js';
 
 export const WORLD_CONFIG = {
   plazaRadius: 38,
@@ -471,24 +472,8 @@ export function buildSolglassWorld(scene, mats) {
   domeGroup.add(oculus);
   root.add(domeGroup);
 
-  // 4. Colossal Floor 43 Underside Steel Trusses (radius 145m, y = 84m!)
-  const ceilingGroup = new THREE.Group();
-  ceilingGroup.position.set(0, 84, -10);
-  const ringGirder = new THREE.Mesh(new THREE.TorusGeometry(142, 2.8, 8, 56), mats.darkIron);
-  ringGirder.rotation.x = Math.PI / 2;
-  ceilingGroup.add(ringGirder);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(286, 2.8, 3.0), mats.darkIron);
-    beam.rotation.y = a;
-    ceilingGroup.add(beam);
-  }
-  for (const zOff of [-42, 0, 42]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 110, 2.6), mats.darkIron);
-    strut.position.set(134, -40, zOff);
-    ceilingGroup.add(strut);
-  }
-  root.add(ceilingGroup);
+  // 4. Cinema-Grade Multi-Layer Horizon Vista, Distant Landmarks, Volumetric Cloud Sea & Floor 43 Megastructure!
+  const horizonVista = buildHorizonVista(root, mats);
 
   // 5. Teleport Gate Arch + Old Kiln Glassworks + Cloud-Sail Caravan Booth
   loadSharedGlbAnchored('../../shared/models/landmarks/landmark_teleport_gate_arch.glb', 13.0, new THREE.Vector3(0, 0.06, 24.5), 0, root);
@@ -833,17 +818,6 @@ export function buildSolglassWorld(scene, mats) {
   bridgeGroup.add(endRail, bellArch, bellBody);
   root.add(bridgeGroup);
 
-  // Vast Drifting Cloud Sea below Eastern Rim
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf7e6cf, transparent: true, opacity: 0.28, depthWrite: false });
-  const clouds = [];
-  for (let i = 0; i < 18; i++) {
-    const cl = new THREE.Mesh(new THREE.CircleGeometry(18 + (i % 4) * 7, 16), cloudMat);
-    cl.rotation.x = -Math.PI / 2;
-    cl.position.set(95 + (i % 4) * 26, -18 - (i % 3) * 4, -95 + i * 12);
-    root.add(cl);
-    clouds.push(cl);
-  }
-
   // 9. North Solar Shaft Corridor & Bimetallic Thermal Gate (z = -68)
   const shaftGroup = new THREE.Group();
   for (const sx of [-6.2, 6.2]) {
@@ -1031,6 +1005,7 @@ export function buildSolglassWorld(scene, mats) {
     update(dt, t, { bossPhase = 0, bossDefeated = false, rareFishCaught = false } = {}) {
       waterMat.uniforms.uTime.value = t;
       paddies.update(t);
+      horizonVista.update(dt, t);
       prism.rotation.y = t * 0.8;
       sdCore.rotation.y = -t * 1.1;
       moonOrb.rotation.y = t * 0.9;
@@ -1088,11 +1063,6 @@ export function buildSolglassWorld(scene, mats) {
         f.angle += f.speed * dt;
         f.mesh.position.set(WORLD_CONFIG.basinCenter.x + Math.cos(f.angle) * f.rad, -1.32, WORLD_CONFIG.basinCenter.z + Math.sin(f.angle) * f.rad);
         f.mesh.rotation.y = -f.angle;
-      }
-
-      for (const cl of clouds) {
-        cl.position.z += dt * 1.6;
-        if (cl.position.z > 125) cl.position.z = -95;
       }
 
       motes.position.y = Math.sin(t * 0.45) * 0.6;

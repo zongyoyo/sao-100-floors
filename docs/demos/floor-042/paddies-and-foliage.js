@@ -392,24 +392,6 @@ export function buildGoldenPaddiesAndFoliage(root, mats, getGroundHeight, basinC
   flowerMatrices.forEach((m, i) => flowerInst.setMatrixAt(i, m));
   paddyGroup.add(flowerInst);
 
-  // 5. Distant Sculpted Lush Emerald-Olive Mountain Rim (radius 195m, open on the East Cantilever abyss side!)
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x4b6e44, roughness: 0.92 });
-  const rimMatWarm = new THREE.MeshStandardMaterial({ color: 0x5c7d48, roughness: 0.90 });
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    if (Math.cos(a) > 0.72) continue;
-    const dist = 185 + (i % 3) * 18;
-    const hx = Math.cos(a) * dist;
-    const hz = Math.sin(a) * dist - 10;
-    const h = 28 + (i % 4) * 12;
-    const r = 34 + (i % 3) * 10;
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 === 0 ? rimMat : rimMatWarm);
-    hill.scale.set(1.4, 0.72, 1.2);
-    hill.position.set(hx, h * 0.34 - 4, hz);
-    hill.rotation.y = a;
-    paddyGroup.add(hill);
-  }
-
   return {
     riceCount: riceMatrices.length,
     update(t) {

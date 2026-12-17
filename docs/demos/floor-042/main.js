@@ -88,9 +88,9 @@ export async function startFloor042() {
   canvasHost.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xd8b88c, 0.0022);
+  scene.fog = new THREE.FogExp2(0xd8b88c, 0.00145);
 
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 950);
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 1400);
 
   // Shared 4x MSAA Contact AO + Bloom Pipeline (strictly calls pipeline.render(scene)!)
   const pipeline = createAincradCinemaPipeline(renderer, camera);
